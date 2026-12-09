@@ -245,6 +245,7 @@
       let est = (t.length * 70 + 500) / r;
       try { const ms = B.voice.clipMs && B.voice.clipMs(t, V); if (ms) est = ms; } catch { /* estimate */ }
       if (window.SFX && window.SFX.enabled === false) return est;
+      if (V.silent) return est; // a silent host (JustForge): subtitles only
       if (B.voice.engine === 'kokoro') { try { B.voice.speak(t, V, o || {}); } catch { /* subtitles only */ } return est; } // it ducks the music itself
       const tok = ++token;
       duck(true); clearTimeout(safety);

@@ -137,6 +137,9 @@
     { game: 'trash', slot: 'hat', label: 'Scavenger hat', spot: 'head', default: OWN('hat') },
     { game: 'trash', slot: 'mask', label: 'Face gear', spot: 'face', default: OWN('face gear') },
     { game: 'trash', slot: 'pack', label: 'Back gear', spot: 'back', default: OWN('back gear') },
+    { game: 'forge', slot: 'hat', label: 'Smith’s cap', spot: 'head', default: OWN('hat') },
+    { game: 'forge', slot: 'goggles', label: 'Forge goggles', spot: 'face', default: OWN('goggles') },
+    { game: 'forge', slot: 'cape', label: 'Arena cape', spot: 'back', default: OWN('cape') },
   ];
 
   // [game, slot, value, name, cost, icon, paint, desc]
@@ -388,6 +391,14 @@
     ['trash', 'mask', 'weld', 'Welder Goggles', 90, '🥽', { shape: 'goggles', a: '#9cff3c', b: '#5a5f66' }, 'Green-tinted. Every zombie glows a little.'],
     ['trash', 'pack', 'junk', 'Junk Backpack', 110, '🎒', { shape: 'backpack', a: '#7a8590', b: '#4a5058', c: '#ff8c2e' }, 'Stuffed with spare hubcaps and duct tape.'],
     ['trash', 'pack', 'rocket', 'Leaf-Blower Jetpack', 240, '🚀', { shape: 'jetpack', a: '#ff8c2e', b: '#c9ccd1', glow: true }, 'Two leaf blowers strapped together. It sort of flies.'],
+    // JustForge: the smith's cap, goggles against the sparks, and a cape for the Arena.
+    ['forge', 'hat', 'bandana', 'Soot Bandana', 50, '🧣', { shape: 'bandana', a: '#c2410f', b: '#1a0e08' }, 'Keeps the sweat out of your eyes at the anvil.'],
+    ['forge', 'hat', 'helm', 'Arena Helm', 140, '⛑️', { shape: 'helm', a: '#9aa3ad', b: '#4b525c', c: '#ff7a2a', d: 'plume' }, 'Forged it yourself. Mostly dent-free.'],
+    ['forge', 'hat', 'crown', 'Master Smith’s Crown', 260, '👑', { shape: 'crown', a: '#ffc94a', b: '#c2410f', c: '#ff7a2a', glow: true }, 'Only the Master of the Forge wears it. Or anyone with the gold.'],
+    ['forge', 'goggles', 'brass', 'Brass Goggles', 80, '🥽', { shape: 'goggles', a: '#ff9a3a', b: '#b8892e' }, 'Amber lenses: the sparks look even prettier.'],
+    ['forge', 'goggles', 'cobalt', 'Cobalt Goggles', 130, '🔵', { shape: 'goggles', a: '#3d7dff', b: '#3a3e44' }, 'Blue glass for reading the glow of hot steel.'],
+    ['forge', 'cape', 'ember', 'Ember Cape', 120, '🔥', { shape: 'cape', a: '#c2410f', b: '#5a1a08', c: '#ffc94a' }, 'Singed at the hem. Smells faintly of charcoal.'],
+    ['forge', 'cape', 'champion', 'Champion’s Mantle', 220, '🏆', { shape: 'cape', a: '#ffc94a', b: '#8a5a12', c: '#ffffff', glow: true }, 'For the smith whose blade won the Grand Tournament.'],
     ['undercover', 'hat', 'fedora', 'Agent Fedora', 60, '🕵️', { shape: 'fedora', a: '#2a2d36', b: '#c8a24a' }, 'Brim down, collar up. Nobody saw you come in.'],
     ['undercover', 'hat', 'trilby', 'Night Trilby', 130, '🎩', { shape: 'fedora', a: '#5a1e2a', b: '#101014' }, 'A deep red trilby for the late-night briefings.'],
     ['undercover', 'shades', 'mirror', 'Mirror Shades', 80, '🕶️', { shape: 'shades', a: '#101014', b: '#8fd3ff', d: 'aviator' }, 'They can see themselves. They can’t see you.'],

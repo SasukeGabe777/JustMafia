@@ -33,6 +33,7 @@
   function speak(text) {
     try {
       const I = BOX.intros && BOX.intros[st.key], spec = I && I.host && I.host.voice;
+      if (spec && spec.silent) return; // a silent host (JustForge): the step stays on screen, nothing is spoken
       if (BOX.voice && BOX.voice.speak) BOX.voice.speak(text, { ...(spec || {}) }, { maxWait: 12000 });
       else if (window.speechSynthesis) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.02; speechSynthesis.speak(u); }
     } catch { /* no voice */ }

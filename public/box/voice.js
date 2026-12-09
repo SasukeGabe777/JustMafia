@@ -172,6 +172,9 @@
   // Say one line now (its turn in the queue). Resolves when it has ended, failed, or timed out.
   async function sayNow(it, my) {
     const t = it.t, V = it.V, t0 = now(), deadline = t0 + DEADLINE;
+    // A silent host (voice: { silent: true }, e.g. JustForge): subtitles only. The line keeps its
+    // natural reading time so the queue and the cutscene pace stay the same, but nothing is spoken.
+    if (V && V.silent) { const est = estMs(t, V); onstart(it, est); await new Promise((r) => setTimeout(r, est)); return; }
     const m = await race(ready, deadline);
     if (my !== tok) return;
     const h = keyOf(t, V), c = m && m.clips[h];

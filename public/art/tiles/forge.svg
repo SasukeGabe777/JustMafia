@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" preserveAspectRatio="xMidYMid slice">
+  <!-- JustForge: a glowing sword on the anvil under a falling hammer, sparks flying, the furnace behind. Original art. -->
+  <defs>
+    <radialGradient id="fg-bg" cx="30%" cy="80%" r="90%"><stop offset="0" stop-color="#ff7a2a"/><stop offset="0.35" stop-color="#5a2a14"/><stop offset="1" stop-color="#140c08"/></radialGradient>
+    <linearGradient id="fg-anvil" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9aa4b0"/><stop offset="0.3" stop-color="#4b525c"/><stop offset="1" stop-color="#22262c"/></linearGradient>
+    <linearGradient id="fg-hot" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff6a1a"/><stop offset="0.6" stop-color="#ffd36a"/><stop offset="1" stop-color="#fff6d0"/></linearGradient>
+    <radialGradient id="fg-glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffb04a" stop-opacity="0.8"/><stop offset="1" stop-color="#ff6a1a" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="400" height="240" fill="url(#fg-bg)"/>
+  <g stroke="#000" stroke-opacity="0.25" stroke-width="2" fill="none">
+    <path d="M0 40h400M0 80h400M0 120h400M60 0v40M160 0v40M260 0v40M360 0v40M110 40v40M210 40v40M310 40v40M60 80v40M160 80v40M260 80v40M360 80v40"/>
+  </g>
+  <path d="M20 240V130q40-50 80 0v110z" fill="#4a3026" stroke="#1a0e08" stroke-width="5"/>
+  <path d="M40 240v-70q20-26 40 0v70z" fill="#ffb04a"/>
+  <ellipse cx="200" cy="150" rx="140" ry="60" fill="url(#fg-glow)"/>
+  <path d="M112 150h150q38 2 50 14q-36 4-50 8l-10 4l-14 18l22 24h-118l18-24l-14-18l-30-4z" fill="url(#fg-anvil)" stroke="#1a0e08" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M118 154h140" stroke="#fff" stroke-opacity="0.4" stroke-width="3"/>
+  <g transform="rotate(-6 200 140)">
+    <rect x="100" y="133" width="34" height="12" rx="3" fill="#7a4a26" stroke="#1a0e08" stroke-width="4"/>
+    <rect x="132" y="122" width="10" height="34" rx="3" fill="#c99a3e" stroke="#1a0e08" stroke-width="4"/>
+    <path d="M142 132h130l20 7l-20 7h-130z" fill="url(#fg-hot)" stroke="#1a0e08" stroke-width="4" stroke-linejoin="round"/>
+  </g>
+  <g transform="rotate(-38 268 96)">
+    <rect x="262" y="40" width="12" height="96" rx="4" fill="#7a5230" stroke="#1a0e08" stroke-width="4"/>
+    <rect x="238" y="22" width="60" height="30" rx="4" fill="#4a4e56" stroke="#1a0e08" stroke-width="5"/>
+  </g>
+  <g stroke="#ffd36a" stroke-width="3.5" stroke-linecap="round">
+    <path d="M228 126l-14-26M236 122l6-30M246 126l24-18M220 130l-28-10M252 132l30-2"/>
+  </g>
+  <g fill="#fff3c0"><circle cx="206" cy="92" r="3"/><circle cx="250" cy="86" r="2.5"/><circle cx="284" cy="104" r="2.5"/><circle cx="186" cy="112" r="2"/></g>
+</svg>

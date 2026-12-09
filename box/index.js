@@ -21,6 +21,7 @@ const GAMES = {
   bid: require('./games/bid'),
   kingdoms: require('./games/kingdoms'),
   zombie: require('./games/zombie'),
+  forge: require('./games/forge'),
   trash: require('./games/trash'),
   pitch: require('./games/pitch'),
   king: require('./games/king'),
@@ -73,6 +74,8 @@ function installBox(app, io, { takenElsewhere = () => false, elsewhere = () => n
   // JustKingdoms now sits with the other games on the main menu, but keeps its own address and look.
   app.get('/kingdoms', (req, res) => res.sendFile(path.join(pub, 'tv.html')));
   app.get('/kingdoms/play', (req, res) => res.sendFile(path.join(pub, 'play.html')));
+  app.get('/forge', (req, res) => res.sendFile(path.join(pub, 'tv.html'))); // JustForge
+  app.get('/forge/play', (req, res) => res.sendFile(path.join(pub, 'play.html')));
 
   // The JustGold balance for the main menu (hub.js): this device's account ({ auth }, box.profile)
   // or, without one, its JustMafia wallet ({ mafia }, mt.profile). Read-only; no balance, no error.

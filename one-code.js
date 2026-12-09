@@ -5,7 +5,7 @@
 // is reached through the bridge (mafia-bridge.js) and its TV shows the box room's code. So
 // every QR encodes one universal address, /j/CODE, and the server sends the phone to wherever
 // that code's group is right now:
-//   - a box room → its phone page (/box/play, or /ducks/play, /zombies/play, /kingdoms/play for the games with their own address).
+//   - a box room → its phone page (/box/play, or /ducks/play, /zombies/play, /kingdoms/play, /forge/play for the games with their own address).
 //     While the group is away in JustMafia, the box phone page forwards the phone there
 //     (joined with its name), so a late joiner lands in the Mafia game too.
 //   - a JustMafia room → /play?room=CODE.
@@ -18,7 +18,7 @@ const express = require('express');
 const { GAMES, EXTERNAL } = require('./box');
 
 // box games with their own address: game key -> path (JustZombies keeps its internal key 'trash')
-const STANDALONE = { ducks: 'ducks', trash: 'zombies', kingdoms: 'kingdoms' };
+const STANDALONE = { ducks: 'ducks', trash: 'zombies', kingdoms: 'kingdoms', forge: 'forge' };
 const isStand = (key) => Object.prototype.hasOwnProperty.call(STANDALONE, key);
 const clean = (c) => String(c || '').trim().toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
 const defOf = (k) => (typeof k === 'string' ? (Object.prototype.hasOwnProperty.call(GAMES, k) ? GAMES[k] : Object.prototype.hasOwnProperty.call(EXTERNAL, k) ? EXTERNAL[k] : null) : null);

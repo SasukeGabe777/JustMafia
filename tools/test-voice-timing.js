@@ -41,6 +41,7 @@ test('every intro has its file, a tutorial, and voices for its lines', () => {
     I.tutorial.slice(0, 8).forEach((s, i) => lines.push(['step' + (i + 1), s.say || [s.title, s.text].filter(Boolean).join('. ')]));
     lines.push(['done', N.DONE_LINE]);
     for (const t of [].concat(I.story || [])) lines.push(['story', t]);
+    if (spec && spec.silent) continue; // a silent host: subtitles only, no clips (public/box/voice.js)
     for (const [from, t] of lines) if (!N.line(t, spec).clip) missing.push(`${d.key} ${from}: "${String(t).slice(0, 60)}"`);
   }
   assert.deepEqual(missing, [], 'lines without a voice clip (run npm run voices):\n' + missing.join('\n'));

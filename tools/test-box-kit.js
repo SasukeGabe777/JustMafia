@@ -12,9 +12,9 @@ const { GAMES } = require('../box');
 const ROOT = path.join(__dirname, '..');
 const read = (p) => { try { return fs.readFileSync(path.join(ROOT, p), 'utf8'); } catch { return null; } };
 const BIG = new Set(['ducks', 'kingdoms']); // games built on their own pattern (own pages + clients), checked below instead
-// The main menu's big three (section.tiles.big): JustMafia, JustRaiseDucks and JustZombies (key 'trash',
-// which is also a full small-game kit). JustKingdoms keeps its own address but sits on the More games shelf.
-const BIG_TILES = ['mafia', 'ducks', 'trash'], OWN_ADDRESS = { ducks: 'ducks', trash: 'zombies', kingdoms: 'kingdoms' };
+// The main menu's big three (section.tiles.big): JustMafia, JustRaiseDucks and JustForge (also a full
+// small-game kit). JustZombies (key 'trash') and JustKingdoms keep their own addresses but sit on the More games shelf.
+const BIG_TILES = ['mafia', 'ducks', 'forge'], OWN_ADDRESS = { ducks: 'ducks', trash: 'zombies', kingdoms: 'kingdoms', forge: 'forge' };
 const tvHtml = read('public/box/tv.html'), playHtml = read('public/box/play.html'), hub = read('public/hub.html');
 const tvJs = read('public/box/tv.js'), playJs = read('public/box/play.js'), party = read('public/party/party.js');
 const hasScores = fs.existsSync(path.join(ROOT, 'public/box/scores'));
@@ -88,11 +88,14 @@ for (const [key, def] of Object.entries(GAMES)) {
     check(key, 'one code sends phones to its address (one-code.js STANDALONE)', new RegExp(`${key}: '${p}'`).test(oneCode));
     const client = key === 'kingdoms' ? read('public/box/games/kingdoms-tv.js') || '' : read(`public/box/games/${key}.js`) || '';
     check(key, 'own title screen (standalone: true, title)', /standalone: true/.test(client) && /title: titleScreen/.test(client));
-    const theme = { ducks: 'ducks-theme.css', trash: 'zombies-theme.css', kingdoms: 'kingdoms-theme.css' }[key];
+    const theme = { ducks: 'ducks-theme.css', trash: 'zombies-theme.css', kingdoms: 'kingdoms-theme.css', forge: 'forge-theme.css' }[key];
     check(key, 'own look ' + theme + ' on the TV and phone pages', !!read('public/box/' + theme) && tvHtml.includes('/box/' + theme) && playHtml.includes('/box/' + theme));
   }
-  check('trash', 'JustZombies is in Party Mode\'s big games', party.includes("games: ['ducks', 'trash', 'mafia']"));
-  check('trash', 'the big tile opens /zombies', /<a class="tile live trash" href="\/zombies"/.test(bigSec));
+  check('forge', 'JustForge is in Party Mode\'s big games', party.includes("games: ['ducks', 'forge', 'mafia']"));
+  check('forge', 'the big tile opens /forge', /<a class="tile live forge" href="\/forge"/.test(bigSec));
+  const zt = (smallSec.match(/data-game="trash"[^>]*data-type="([a-z]+)"/) || [])[1];
+  check('trash', 'JustZombies is a More games tile with a category that opens /zombies', !!zt && cats.includes(zt) && /<a class="tile live trash" href="\/zombies"/.test(smallSec));
+  check('trash', 'JustZombies left the big games in Party Mode (it plays from its category)', !/games: \[[^\]]*'trash'/.test(party));
   const kt = (smallSec.match(/data-game="kingdoms"[^>]*data-type="([a-z]+)"/) || [])[1];
   check('kingdoms', 'JustKingdoms is a More games tile with a category', !!kt && cats.includes(kt) && /href="\/kingdoms"/.test(smallSec));
   check('kingdoms', 'JustKingdoms left the big games in Party Mode (it plays from its category)', !/games: \[[^\]]*'kingdoms'/.test(party));
