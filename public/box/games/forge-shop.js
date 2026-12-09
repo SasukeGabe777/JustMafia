@@ -135,7 +135,7 @@
     const v = S.v, mats = kind === 'bow' ? v.woods : v.ores, keys = Object.keys(mats), y0 = 300;
     g.fillStyle = '#5a3a20'; for (const r of [0, 1]) { g.fillRect(ox + 30, y0 + 250 + r * 300, 940, 22); ink(g, 5); }
     keys.forEach((k, i) => {
-      const m = mats[k], cx = ox + 180 + (i % 3) * 320, by = y0 + 250 + Math.floor(i / 3) * 300, ok = m.cost <= v.me.coins, on = S.sel.mat === k;
+      const m = mats[k], cx = ox + 180 + (i % 3) * 320, by = y0 + 250 + Math.floor(i / 3) * 300, locked = m.cost > 0 && !v.shopOpen, ok = !locked && m.cost <= v.me.coins, on = S.sel.mat === k;
       g.save(); if (!ok) g.globalAlpha = 0.45;
       if (on) { g.save(); g.globalCompositeOperation = 'lighter'; const gr = g.createRadialGradient(cx, by - 100, 0, cx, by - 100, 200); gr.addColorStop(0, 'rgba(255,210,80,0.55)'); gr.addColorStop(1, 'rgba(255,210,80,0)'); g.fillStyle = gr; g.fillRect(cx - 200, by - 300, 400, 400); g.restore(); }
       spr(g, 'crate', cx, by, 190);
@@ -143,7 +143,7 @@
       // the tag
       g.fillStyle = '#f2e2bc'; rr(g, cx - 120, by - 20, 240, 96, 12); g.fill(); ink(g, 4);
       text(g, m.name, cx, by + 10, 34, '#3a2414', { weight: 800 });
-      text(g, m.cost ? '🪙 ' + m.cost : 'FREE', cx, by + 50, 28, m.cost ? '#8a5a08' : '#2f7a3a', { weight: 800 });
+      text(g, locked ? '🔒 Order 3' : m.cost ? '🪙 ' + m.cost : 'FREE', cx, by + 50, 28, locked ? '#6a5a4a' : m.cost ? '#8a5a08' : '#2f7a3a', { weight: 800 });
       if (on) { g.lineWidth = 10; g.strokeStyle = '#ffd23f'; rr(g, cx - 132, by - 250, 264, 340, 18); g.stroke(); }
       g.restore();
       S.hits.push({ x: cx - 130, y: by - 250, w: 260, h: 340, fn: () => pickMat(k, m) });
@@ -151,6 +151,7 @@
   }
   function pickMat(k, m) {
     if (S.run || S.pending) return;
+    if (m.cost > 0 && !S.v.shopOpen) { S.api.toast('🔒 Better materials come with the shop, from the third order.'); S.api.haptic('error'); return; }
     if (m.cost > S.v.me.coins) { S.api.toast('Not enough coins for ' + m.name + '.'); S.api.haptic('error'); return; }
     S.sel.mat = k; S.api.haptic('select');
     begin({ mat: k });
@@ -220,7 +221,7 @@
   // 🫗 Pour: a chain over a pulley tips the crucible; the mould is cut in the shape of the part.
   ST.pour = {
     teach: { say: 'Grab the chain handle and PULL IT DOWN to tip the crucible. Watch the metal fill the mould, and let go right on the green line!', hand(t) { const k = clamp(Math.sin(t * 1.2) * 1.2, 0, 1); return [720, S.floor - 900 + k * 320, true]; } },
-    init(r) { const W = curW(); r.part = W.parts[(S.v.me.cur.pours || 0)] || W.parts[0]; r.vol = 0; r.line = 0.62 + Math.random() * 0.22; r.pull = 0; r.poured = false; r.relAt = 0; r.rate = 0.42 * (1 - 0.12 * tool()) / Math.sqrt(S.v.zone) * (S.v.me.cur.learn ? 0.8 : 1); },
+    init(r) { const W = curW(); r.part = W.parts[(S.v.me.cur.pours || 0)] || W.parts[0]; r.vol = 0; r.line = 0.62 + Math.random() * 0.22; r.pull = 0; r.poured = false; r.relAt = 0; r.rate = 0.34 * (1 - 0.12 * tool()) / Math.sqrt(S.v.zone) * (S.v.me.cur.learn ? 0.8 : 1); },
     draw(g, ox) {
       const F = S.floor, r = S.run && S.run.step === 'pour' ? S.run : null, mat = S.v.me.cur.mat || 'copper', W = curW();
       const part = r ? r.part : W.parts[(S.v.me.cur.pours || 0)] || W.parts[0];
@@ -274,7 +275,7 @@
     tick(r, dt) {
       if (r.drag == null) r.pull = Math.max(0, r.pull - dt * 2.5);
       r.flow = Math.max(0, r.pull - 0.18) * 1.2;
-      if (r.flow > 0) { r.vol += r.flow * r.rate * dt; r.poured = true; if (Math.random() < 0.2) S.api.haptic('tap'); }
+      if (r.flow > 0) { r.vol += Math.min(1, r.flow) * r.rate * dt; r.poured = true; if (Math.random() < 0.2) S.api.haptic('tap'); }
       if (r.relAt && r.flow <= 0.01 && S.t - r.relAt > 0.7) { const err = Math.abs(Math.min(1, r.vol) - r.line); finish(Math.round(r.vol > 1.0 ? Math.max(0, 30 - (r.vol - 1) * 200) : Math.max(0, 100 - err * 420))); }
       if (S.t - r.at > 20 && !r.relAt) finish(r.poured ? 30 : 0);
     },
@@ -342,7 +343,7 @@
   const glowAt = (k) => { k = clamp(k, 0, 0.9999) * (GLOW.length - 1); const i = Math.floor(k), f = k - i, a = GLOW[i], b = GLOW[i + 1]; return `rgb(${a.map((v, j) => Math.round(v + (b[j] - v) * f)).join(',')})`; };
   ST.barrel = {
     teach: { say: 'The blade is cooling in your tongs. When its glow matches the colour marked on the barrel, DRAG it down into the water!', hand(t) { const k = clamp((t % 3) - 1.6, 0, 1); return [500, S.floor - 900 + k * 500, k > 0]; } },
-    init(r) { r.target = 0.48 + (Math.random() - 0.5) * 0.2; r.cool = 3.6 * (1 + 0.25 * tool()) * Math.sqrt(S.v.zone) * (S.v.me.cur.learn ? 1.3 : 1); r.k = 0; r.y = 0; r.plunged = null; r.half = 0.07 * S.v.zone * (S.v.me.cur.learn ? 1.3 : 1); },
+    init(r) { r.target = 0.48 + (Math.random() - 0.5) * 0.2; r.cool = 5.0 * (1 + 0.25 * tool()) * Math.sqrt(S.v.zone) * (S.v.me.cur.learn ? 1.3 : 1); r.k = 0; r.y = 0; r.plunged = null; r.half = 0.095 * S.v.zone * (S.v.me.cur.learn ? 1.3 : 1); },
     draw(g, ox) {
       const F = S.floor, r = S.run && S.run.step === 'quench' ? S.run : null, mat = S.v.me.cur.mat || 'iron';
       // the colour chart painted on the wall
@@ -377,7 +378,7 @@
   };
 
   // Tracing (Grind, Carve): follow the dotted line from the start dot to the end.
-  function traceInit(r, amp) { r.pts = []; const a = Math.random() * 6, n = 60; for (let i = 0; i <= n; i++) { const x = i / n; r.pts.push([100 + x * 800, Math.sin(x * 5 + a) * amp + Math.sin(x * 11 + a * 2) * amp * 0.3]); } r.prog = 0; r.on = 0; r.samples = 0; r.tol = 60 * S.v.zone * (1 + 0.25 * tool()) * (S.v.me.cur.learn ? 1.3 : 1); r.fx = null; r.fy = null; }
+  function traceInit(r, amp) { r.pts = []; const a = Math.random() * 6, n = 60; for (let i = 0; i <= n; i++) { const x = i / n; r.pts.push([100 + x * 800, Math.sin(x * 5 + a) * amp + Math.sin(x * 11 + a * 2) * amp * 0.3]); } r.prog = 0; r.on = 0; r.samples = 0; r.tol = 42 * S.v.zone * (1 + 0.25 * tool()) * (S.v.me.cur.learn ? 1.3 : 1); r.fx = null; r.fy = null; }
   function traceMove(r, x, y, baseY, onHit) {
     const fx = x - S.ox, fy = y - baseY, P = r.pts, n = P.length - 1;
     let best = -1, bd = 1e9; const from = Math.floor(r.prog * n), to = Math.min(n, from + 6);
@@ -443,13 +444,13 @@
   // 🌙 Bend: steam the stave, then pull its tip down into the jig to the green pegs, and hold.
   ST.jig = {
     teach: { say: 'Grab the end of the stave and pull it DOWN to the green pegs. Hold it there steady, then let go. Pull too far and it cracks!', hand(t) { const k = clamp(Math.sin(t * 0.9) * 1.3, 0, 1); return [880, S.floor - 760 + k * 300, true]; } },
-    init(r) { r.bend = 0; r.target = 0.55 + Math.random() * 0.2; r.half = 0.08 * S.v.zone * (1 + 0.2 * tool()) * (S.v.me.cur.learn ? 1.3 : 1); r.held = 0; r.inBand = 0; r.cracked = false; r.touched = false; },
+    init(r) { r.bend = 0; r.target = 0.55 + Math.random() * 0.2; r.half = 0.1 * S.v.zone * (1 + 0.2 * tool()) * (S.v.me.cur.learn ? 1.3 : 1); r.held = 0; r.inBand = 0; r.cracked = false; r.touched = false; },
     draw(g, ox) {
       const F = S.floor, r = S.run && S.run.step === 'bend' ? S.run : null, mat = S.v.me.cur.mat || 'ash';
       // the jig board with pegs, and the steam box
       g.fillStyle = '#8a6a44'; rr(g, ox + 60, F - 1000, 880, 640, 20); g.fill(); ink(g, 6);
       for (let i = 0; i < 6; i++) { g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(ox + 80, F - 980 + i * 105, 840, 6); }
-      const bend = r ? r.bend : 0, crack = 1.05, L = 860, amp = (curW().key === 'longbow' ? 0.2 : 0.26) * L;
+      const bend = r ? r.bend : 0, crack = 1.15, L = 860, amp = (curW().key === 'longbow' ? 0.2 : 0.26) * L;
       // The stave is clamped at the centre; pulling bends both tips down. Pegs mark where the tips should go.
       const tipY = (b) => F - 760 + amp * Math.min(1.3, b);
       for (const sx of [-1, 1]) {
@@ -467,15 +468,15 @@
       if (r) { S.meter(r.held ? r.inBand / r.held : 1); }
     },
     down(x, y) { if (!S.run && !S.pending) begin({}); const r = S.run; if (r) { r.drag = y; r.base = r.bend; r.touched = true; } },
-    move(x, y) { const r = S.run; if (!r || r.drag == null || r.cracked) return; r.bend = clamp(r.base + (y - r.drag) / 420, 0, 1.3); if (r.bend > 1.05) { r.cracked = true; S.api.haptic('error'); S.shake = 0.3; } },
+    move(x, y) { const r = S.run; if (!r || r.drag == null || r.cracked) return; r.bend = clamp(r.base + (y - r.drag) / 420, 0, 1.3); if (r.bend > 1.15) { r.cracked = true; S.api.haptic('error'); S.shake = 0.3; } },
     up() { const r = S.run; if (!r) return; r.drag = null; if (r.touched && (r.held > 0.4 || r.cracked)) r.release = S.t; },
     tick(r, dt) {
       if (r.drag != null && !r.cracked) { if (r.bend > 0.15) { r.held += dt; if (Math.abs(r.bend - r.target) <= r.half) { r.inBand += dt; if (Math.random() < 0.15) S.api.haptic('tap'); } } }
       else if (!r.cracked && r.drag == null && !r.release) r.bend = Math.max(0, r.bend - dt * 1.5);
       if (r.cracked) return finish(15);
-      if (r.release != null || r.inBand >= 2.2) {
+      if (r.release != null || r.inBand >= 1.6) {
         const acc = Math.max(0, 100 - Math.abs(r.bend - r.target) * 300), steady = 100 * r.inBand / Math.max(0.5, r.held);
-        finish(Math.round(Math.min(100, 0.45 * acc + 0.55 * steady + (r.inBand >= 2.2 ? 10 : 0))));
+        finish(Math.round(Math.min(100, 0.45 * acc + 0.55 * steady + (r.inBand >= 1.6 ? 10 : 0))));
       }
       if (S.t - r.at > 15) finish(Math.round(100 * r.inBand / Math.max(1, r.held) * 0.6));
     },
@@ -484,7 +485,7 @@
   // 🧵 String: draw the string back to the mark and hold it steady; it lets fly on its own.
   ST.post = {
     teach: { say: 'Hold the middle of the string and pull it back to the green mark. Keep it steady there until the arrow flies!', hand(t) { const k = clamp(Math.sin(t * 0.9) * 1.3, 0, 1); return [420 + k * 360 * 0.7, S.floor - 760, true]; } },
-    init(r) { r.draw = 0; r.target = 0.62 + Math.random() * 0.18; r.half = 0.07 * S.v.zone * (1 + 0.25 * tool()) * (S.v.me.cur.learn ? 1.3 : 1); r.inBand = 0; r.held = 0; r.shot = null; r.wobble = 0; },
+    init(r) { r.draw = 0; r.target = 0.62 + Math.random() * 0.18; r.half = 0.09 * S.v.zone * (1 + 0.25 * tool()) * (S.v.me.cur.learn ? 1.3 : 1); r.inBand = 0; r.held = 0; r.shot = null; r.wobble = 0; },
     draw(g, ox) {
       const F = S.floor, r = S.run && S.run.step === 'string' ? S.run : null, mat = S.v.me.cur.mat || 'ash';
       // the target on the far wall (left) and the draw ruler
@@ -510,8 +511,8 @@
       if (r.shot == null) {
         if (r.drag == null) r.draw = Math.max(0, r.draw - dt * 3);
         if (r.draw > 0.2) { r.held += dt; if (Math.abs(r.draw - r.target) <= r.half) { r.inBand += dt; if (Math.random() < 0.12) S.api.haptic('tap'); } }
-        if (r.inBand >= 1.8) { r.shot = S.t; S.api.haptic('success'); }
-      } else if (S.t - r.shot > 0.6) finish(Math.round(Math.min(100, 100 * r.inBand / Math.max(0.6, r.held) * (r.inBand >= 1.8 ? 1.05 : 0.85))));
+        if (r.inBand >= 1.4) { r.shot = S.t; S.api.haptic('success'); }
+      } else if (S.t - r.shot > 0.6) finish(Math.round(Math.min(100, 100 * r.inBand / Math.max(0.6, r.held) * (r.inBand >= 1.4 ? 1.05 : 0.85))));
       if (S.t - r.at > 15 && r.shot == null) { r.shot = S.t; }
     },
   };
@@ -589,12 +590,15 @@
     carve: ['Bows are made from wood, not metal.', 'Tap a plank to choose your wood.', 'Put your finger on START and draw the knife along the line.'],
     bend: ['The stave must be bent into shape.', 'Grab the end and pull it down until the tips reach the green pegs.', 'Hold it there, then let go. Pull too far and it cracks!'],
     string: ['Now the bow gets its string.', 'Grab the middle of the string and pull it back to the green mark.', 'Hold it steady there until the arrow flies.'],
+    shop: ['Well done, apprentice! You have earned some coins.', 'My shop is open now: tap 🛒 Shop at the bottom.', 'Better ores make stronger weapons. Tools make each step easier. Gems power up your hilt.'],
     assemble: ['Let us put it all together.', 'Tap a grip wrap on the wall, then a gem and a paint pot if you like.', 'Give it a name and tap FINISH. Your customer is waiting!'],
   };
   function lessonUi() {
-    const L = S.lessonEl, step = S.step, lines = LESSONS[step];
     const cur = S.v.me.cur, settled = Math.abs(S.cam - Math.max(0, S.steps.indexOf(S.step)) * STATION_W) < 40;
-    const want = !!lines && settled && (S.teach || (cur.learn && !S.run && !S.lessonDone[step]));
+    // the shop's lesson comes first, on the first order where it is open
+    const shopTalk = S.v.shopOpen && S.v.tier === S.v.shopTier && !S.lessonDone.shop && !S.run && S.step === S.steps[0];
+    const L = S.lessonEl, step = shopTalk ? 'shop' : S.step, lines = LESSONS[step];
+    const want = !!lines && settled && (shopTalk || S.teach || (cur.learn && !S.run && !S.lessonDone[step]));
     if (!want) { if (!L.hidden) L.hidden = true; return false; }
     // the dialog sits at the bottom while you choose from the crates up top, otherwise at the top
     L.classList.toggle('low', (step === 'smelt' || step === 'carve') && !cur.mat);
@@ -608,10 +612,10 @@
     return true;
   }
   function lessonNext() {
-    const lines = LESSONS[S.step] || [];
+    const key = S.lessonEl.dataset.step || S.step, lines = LESSONS[key] || [];
     S.api.haptic('tap');
     if (S.lessonI < lines.length - 1) { S.lessonI++; return; }
-    S.lessonDone[S.step] = true; S.teach = false; S.lessonI = 0; S.lessonEl.hidden = true;
+    S.lessonDone[key] = true; if (key === S.step) S.teach = false; S.lessonI = 0; S.lessonEl.hidden = true;
   }
   // The Forgemaster's portrait in the dialog (head and shoulders, gently talking).
   function portrait() {

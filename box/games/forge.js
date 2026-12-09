@@ -131,6 +131,7 @@ const DUEL_STANCE = { aggressive: { dmg: 1.2, taken: 1.2 }, defensive: { dmg: 0.
 const EDGE = 1.35, SOFT = 0.8;
 const JOB = { min: 3000, max: 10, cap: 6 }; // odd jobs: coins = score / 10 (max 10), up to 6 a tier
 const START_COINS = 20;
+const SHOP_TIER = 2; // the shop (tools, gems, better ores and woods) opens with the third order (the slow build)
 // Solo Grand Tournament: a ladder of champions (power is a share of the player's own best).
 const CHAMPIONS = [
   { name: 'Brann the Rust', icon: '🧔', share: 0.7, speed: 1.0, look: { body: 'male', skin: '#d9a273', hair: 'messy', hairColor: '#8a3b1d', color: '#7a4a2a', outfit: 'overalls', expression: 'grin' } },
@@ -268,6 +269,7 @@ class Forge {
       const mats = matsFor(c.kind);
       if (!has(mats, m.mat)) return { ok: false, error: c.kind === 'bow' ? 'Pick a wood.' : 'Pick an ore.' };
       const ore = mats[m.mat];
+      if (ore.cost > 0 && this.tier < SHOP_TIER) return { ok: false, error: 'Better materials come with the shop, from the third order.' };
       if (f.coins < ore.cost) return { ok: false, error: 'Not enough coins for that ore.' };
       f.coins -= ore.cost; c.mat = m.mat;
     }
@@ -304,6 +306,7 @@ class Forge {
   }
   buy(f, m) {
     if (this.phase === 'arena' || this.phase === 'duel' || this.phase === 'royale' || this.phase === 'over') return { ok: false, error: 'The shop is closed right now.' };
+    if (this.tier < SHOP_TIER && this.phase === 'forge') return { ok: false, error: 'The shop opens with the third order.' };
     if (m.kind === 'tool') {
       if (!has(TOOLS, m.key)) return { ok: false, error: 'Unknown tool.' };
       const lv = f.tools[m.key]; if (lv >= TOOL_COST.length) return { ok: false, error: 'That tool is maxed out.' };
@@ -392,11 +395,10 @@ class Forge {
       const f = this.smiths.get(p.id), members = this.squadOf(p.id, f); if (!members.length) continue;
       const st = { ...(STANCES[f.stance] || STANCES.aggressive), key: f.stance };
       // the wave: a gentle first battle, then more (and mixed) enemies; toughness from what a fair squad deals
-      const count = this.tier === 0 ? 2 : M.boss ? 1 + Math.min(4, members.length) : Math.min(12, 1 + members.length + Math.floor(this.tier / 2) + (M.big ? 0 : 1));
+      const count = this.tier === 0 ? 2 : M.boss ? 1 + Math.min(2, Math.floor(members.length / 2)) : Math.min(6, 1 + Math.ceil(members.length * 0.8) + Math.floor(this.tier / 3));
       const escorts = prevM && !M.boss ? [prevM] : prevM ? [prevM] : [];
       const fairDps = members.reduce((a, m) => { const Wm = WEAPON[m.w.type]; return a + Wm.base * 1.15 * 1.035 * Wm.speed / 1.15; }, 0);
-      const monsterHp = Math.max(8, fairDps * (this.tier === 0 ? 5 : 11) * D.monster / count);
-      const lane = BT.simulateLane({ members, mon: M, escorts: this.tier >= 2 ? escorts : [], tier: this.tier, stance: st, D, rng, monsterHp, count });
+      const lane = BT.simulateLane({ members, mon: M, escorts: this.tier >= 2 ? escorts : [], tier: this.tier, stance: st, D, rng, count });
       lane.id = p.id; lane.name = this.room.name(p.id); lane.stance = f.stance;
       lanes.set(p.id, lane);
     }
@@ -409,13 +411,15 @@ class Forge {
       f.last = { kind: 'siege', dmg: L.dmg, rank: ranked.indexOf(L) + 1, of: all.length, coins: coins + (called ? 15 : 0), pts: pts + (called ? 15 : 0), ko: you.ko == null ? null : you.ko, called, won: L.won };
     }
     const wins = all.filter((L) => L.won).length;
+    // the battle lasts as long as the longest fight (turn by turn), between ARENA_MS and a minute
+    const playMs = Math.round(Math.min(60000, Math.max(ARENA_MS * 0.6, Math.max(0, ...all.map((L) => L.length)) * 1000 + 3000)));
     this.siege = {
-      tier: this.tier, monster: M, playMs: ARENA_MS, lanes, mvp: mvp ? mvp.id : null, won: wins >= all.length / 2, wins, of: all.length,
+      tier: this.tier, monster: M, playMs, lanes, mvp: mvp ? mvp.id : null, won: wins >= all.length / 2, wins, of: all.length,
       heroes: ranked.map((L) => ({ id: L.id, name: L.name, w: (L.squad.find((m) => m.kind === 'you') || {}).w || null, dmg: L.dmg, won: L.won, ko: (L.squad.find((m) => m.kind === 'you') || {}).ko, squad: L.squad.length })),
     };
     this.phase = 'arena';
     this.room.fx('siege', { monster: M.key });
-    this.setTimer(ARENA_MS, () => this.siegeResults());
+    this.setTimer(playMs, () => this.siegeResults());
   }
   // The lanes the TV plays: up to six (the biggest squads' fights first), timelines included.
   tvLanes() { const S = this.siege; if (!S) return null; return [...S.lanes.values()].sort((a, b) => b.squad.length - a.squad.length || b.dmg - a.dmg).slice(0, 6); }
@@ -610,7 +614,7 @@ class Forge {
         return;
       }
       if (c.step === c.steps[0] && !c.mat) {
-        const mats = matsFor(c.kind), keys = Object.keys(mats), afford = keys.filter((k) => mats[k].cost <= f.coins * 0.6);
+        const mats = matsFor(c.kind), keys = Object.keys(mats), afford = keys.filter((k) => mats[k].cost <= f.coins * 0.6 && (this.tier >= SHOP_TIER || !mats[k].cost));
         c.mat = afford[afford.length - 1] || keys[0]; f.coins -= mats[c.mat].cost;
       }
       c.at = this.room.now() - STEP_INFO[c.step].min; c.began = true;
@@ -630,7 +634,7 @@ class Forge {
     const now = this.room.now(), inTier = this.tier >= 0 && this.tier < this.seqList.length;
     const who = inTier ? this.orderFor(this.tier) : null;
     return { orderFor: who, squad: inTier ? this.squadAt(this.tier) : this.squadAt(this.seqList.length - 1), companions: BT.COMPANIONS, phase: this.phase, tier: this.tier, tiers: this.seqList.length, endsIn: this.endsAt ? Math.max(0, this.endsAt - now) : 0, weapon: inTier ? this.weaponAt(this.tier) : null, monster: inTier ? this.monsterFor(this.tier) : null,
-      plan: this.seqList.map((k) => ({ key: k, kind: WEAPON[k].kind, name: WEAPON[k].name, icon: WEAPON[k].icon, monster: MONSTERS[k].name, micon: MONSTERS[k].icon })), stances: STANCES, steps: STEPS, stepInfo: STEP_INFO, difficulty: this.s.difficulty, bets: this.s.bets, ores: MAT };
+      plan: this.seqList.map((k) => ({ key: k, kind: WEAPON[k].kind, name: WEAPON[k].name, icon: WEAPON[k].icon, monster: MONSTERS[k].name, micon: MONSTERS[k].icon })), stances: STANCES, steps: STEPS, stepInfo: STEP_INFO, shopOpen: this.tier >= SHOP_TIER || this.phase !== 'forge', shopTier: SHOP_TIER, difficulty: this.s.difficulty, bets: this.s.bets, ores: MAT };
   }
   tourView() {
     const T = this.tour; if (!T) return null;

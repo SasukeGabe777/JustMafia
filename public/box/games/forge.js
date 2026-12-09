@@ -142,12 +142,12 @@
   }
   // A fighter: your character with arms that hold and swing the weapon (public/box/games/forge-war.js).
   function drawHero(g, h, x, y, sc, t, o = {}) {
-    if (window.FORGE_WAR) return FORGE_WAR.leader(g, { id: h.id, name: h.name, look: h.look, avatar: h.avatar }, x, y, 60 * sc, { w: h.w, t, swing: o.swing || 0, facing: o.facing == null ? 1 : o.facing, walk: !!o.walk, mood: o.mood });
+    if (window.FORGE_WAR) { const pose = o.swing > 0 ? FORGE_WAR.attackPose(h.w, 0.6 + (1 - o.swing) * 0.35) : FORGE_WAR.READY; return FORGE_WAR.leader(g, { id: h.id, name: h.name, look: h.look, avatar: h.avatar }, x, y, 60 * sc, { w: h.w, t, pose, trail: o.swing > 0.6, facing: o.facing == null ? 1 : o.facing, walk: !!o.walk, mood: o.mood }); }
     let ok = false; try { ok = !!(BOX.drawChar && BOX.drawChar(g, x, y, { id: h.id, name: h.name, look: h.look }, { scale: sc, t })); } catch (e) { ok = false; }
     if (!ok) { g.font = `${Math.round(40 * sc)}px serif`; g.textAlign = 'center'; g.fillText(h.avatar || '🧑', x, y - 4 * sc); }
   }
   // The battles on the TV: up to six squads' lanes stacked, all playing at once (each smith's own fight).
-  function laneClock(L, t, play) { const speed = Math.max(1, L.length / Math.max(4, play - 5)); return (t - 1.5) * speed; }
+  function laneClock(L, t, play) { return t * Math.max(1, L.length / Math.max(4, play - 1)); }
   function drawSiege(g, W, H, s) {
     const S = s.siege; if (!S || !S.show || !window.FORGE_WAR) return;
     const now = performance.now() / 1000, t = elapsed(), play = (S.playMs || 32000) / 1000, lanes = S.show, n = lanes.length || 1;
@@ -380,7 +380,7 @@
         <div class="fg-hud-r"><span class="fg-coins">🪙 ${v.me.coins}</span><span class="fg-ph-clock">${v.endsIn ? timer(v.endsIn) : ''}</span></div></div>
       <div class="fg-hud-meter"><i></i></div>
       ${assembling ? `<div class="fg-hud-name"><input id="fg-name" maxlength="24" placeholder="Name it (optional)" autocomplete="off"><button class="btn fg-finish" data-a="finish">⚒️ FINISH</button></div>` : ''}
-      <div class="fg-hud-bot"><button data-a="sheet" data-k="shop" class="${PH.tab === 'shop' ? 'on' : ''}">🛒 Shop</button><button data-a="sheet" data-k="rack" class="${PH.tab === 'rack' ? 'on' : ''}">🗡️ Rack ${v.me.rack.length}</button><button data-a="teach">❓ How</button></div>
+      <div class="fg-hud-bot ${v.shopOpen ? '' : 'solo'}">${v.shopOpen ? `<button data-a="sheet" data-k="shop" class="${PH.tab === 'shop' ? 'on' : ''} fg-shopbtn">🛒 Shop</button>` : ''}<button data-a="teach">❓ Show me again</button></div>
       ${sheet ? `<div class="fg-sheet"><div class="fg-sheet-in">${sheet}<button class="btn ghost" data-a="sheet" data-k="${PH.tab}">Back to the forge</button></div></div>` : ''}
     </div>`);
     FORGE_SHOP.mount(el.querySelector('.fg-ws-host'), { act: (m) => PH.ctx.act(m), haptic: (k) => PH.ctx.haptic(k), toast, job: () => doJob() });
@@ -390,7 +390,8 @@
   function phoneBattle(v) {
     const host = PH.el && PH.el.querySelector('.fg-battle-host'); if (!host || !window.FORGE_WAR || !v.siege || !v.siege.lane) return;
     let cv = host.querySelector('canvas'); if (!cv) { cv = document.createElement('canvas'); host.appendChild(cv); PH.battleT0 = performance.now() - Math.max(0, (v.siege.playMs || 32000) - (v.endsIn || 0)); }
-    PH.battle = { cv, lane: v.siege.lane, play: (v.siege.playMs || 32000) / 1000 };
+    const made = v.me.rack.filter((w) => w.tier === v.tier).pop();
+    PH.battle = { cv, lane: v.siege.lane, play: (v.siege.playMs || 32000) / 1000, show: made ? { w: made, who: v.orderFor ? `Made for ${v.orderFor.name}` : 'Your new weapon' } : null };
     if (PH.battleRaf) return;
     const loop = () => {
       const B = PH.battle; if (!B || !document.body.contains(B.cv)) { PH.battleRaf = 0; return; }
@@ -398,8 +399,8 @@
       const W = B.cv.clientWidth, H = B.cv.clientHeight, d = Math.min(2, window.devicePixelRatio || 1); if (!W || !H) return;
       if (B.cv.width !== Math.round(W * d)) { B.cv.width = Math.round(W * d); B.cv.height = Math.round(H * d); }
       const g = B.cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
-      const t = (performance.now() - PH.battleT0) / 1000, speed = Math.max(1, B.lane.length / Math.max(4, B.play - 5));
-      FORGE_WAR.lane(g, 0, 0, W, H, B.lane, (t - 1.5) * speed, { now: performance.now() / 1000 });
+      const t = (performance.now() - PH.battleT0) / 1000, speed = Math.max(1, B.lane.length / Math.max(4, B.play - 1));
+      FORGE_WAR.lane(g, 0, 0, W, H, B.lane, t * speed, { now: performance.now() / 1000, showcase: B.show });
     };
     PH.battleRaf = requestAnimationFrame(loop);
   }

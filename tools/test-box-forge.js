@@ -51,9 +51,9 @@ test('a human forges a weapon step by step; quality comes from the scores, ore c
   const { clock, room } = make(0, { tiers: 3 }); const p = human(room); room.start();
   const g = room.game, f = g.smiths.get(p.id);
   assert.equal(f.cur.step, 'smelt');
-  assert.equal(room.act(p, { op: 'begin', step: 'smelt', mat: 'steel' }).ok, false, 'steel costs more than the starting coins');
-  assert.equal(play(room, clock, p, 'smelt', 90, { mat: 'bronze' }).ok, true);
-  assert.equal(f.coins, X.START_COINS - X.ORES.bronze.cost);
+  assert.equal(room.act(p, { op: 'begin', step: 'smelt', mat: 'bronze' }).ok, false, 'better ores come with the shop');
+  assert.equal(play(room, clock, p, 'smelt', 90, { mat: 'copper' }).ok, true);
+  assert.equal(f.coins, X.START_COINS);
   assert.equal(f.cur.step, 'pour'); // a dagger has one mould
   assert.equal(play(room, clock, p, 'pour', 80).next, 'hammer');
   assert.equal(play(room, clock, p, 'hammer', 70).next, 'assemble', 'the first order skips quench and grind (the slow build)');
@@ -62,7 +62,7 @@ test('a human forges a weapon step by step; quality comes from the scores, ore c
   assert.equal(r.ok, true, r.error);
   const w = f.rack[0];
   assert.equal(w.q, Math.round((0.2 * 90 + 0.15 * 80 + 0.3 * 70) / 0.65)); assert.equal(w.paint, 'crimson');
-  assert.equal(w.mat, 'bronze'); assert(!/[<>]/.test(w.name), 'markup stripped from the name');
+  assert.equal(w.mat, 'copper'); assert(!/[<>]/.test(w.name), 'markup stripped from the name');
   assert.equal(f.cur.step, 'done');
 });
 
@@ -82,7 +82,7 @@ test('bows are carved from wood, bent and strung; full metal steps from the thir
   const f = g.smiths.get(p.id); assert.equal(f.cur.type, 'shortbow'); assert.deepEqual(f.cur.steps, ['carve', 'bend', 'string', 'assemble']);
   assert.equal(room.act(p, { op: 'begin', step: 'carve', mat: 'iron' }).ok, false, 'bows need wood');
   assert.equal(g.view(p).me.cur.learn, true, 'a step never played before is taught');
-  play(room, clock, p, 'carve', 80, { mat: 'ash' }); play(room, clock, p, 'bend', 70); play(room, clock, p, 'string', 90);
+  f.coins = 100; play(room, clock, p, 'carve', 80, { mat: 'ash' }); play(room, clock, p, 'bend', 70); play(room, clock, p, 'string', 90);
   assert.equal(room.act(p, { op: 'assemble', grip: 'silk' }).ok, true);
   const w = f.rack[f.rack.length - 1]; assert.equal(w.kind, 'bow'); assert.equal(w.mat, 'ash'); assert.equal(w.q, Math.round((0.35 * 80 + 0.3 * 70 + 0.35 * 90) / 1));
   assert.deepEqual(X.stepsFor('longsword', 3), X.ALL_STEPS.metal);
@@ -103,6 +103,9 @@ test('phone input is validated (steps out of order, too fast, bad values)', () =
 test('the shop: tools level up to 3, gems max 3, never below zero coins', () => {
   const { room } = make(0); const p = human(room); room.start();
   const f = room.game.smiths.get(p.id); f.coins = 1000;
+  assert.equal(room.act(p, { op: 'buy', kind: 'tool', key: 'hammer' }).ok, false, 'no shop in the first orders');
+  assert.equal(room.act(p, { op: 'begin', step: 'smelt', mat: 'bronze' }).ok, false, 'only free ore in the first orders');
+  room.game.tier = 2;
   for (let i = 0; i < 3; i++) assert.equal(room.act(p, { op: 'buy', kind: 'tool', key: 'hammer' }).ok, true);
   assert.equal(room.act(p, { op: 'buy', kind: 'tool', key: 'hammer' }).ok, false);
   assert.equal(f.tools.hammer, 3); assert.equal(f.coins, 1000 - X.TOOL_COST.reduce((a, b) => a + b, 0));
@@ -155,7 +158,7 @@ test('the siege: stances and MVP calls during the call; better weapons deal more
   assert.equal(room.act(p, { op: 'mvp', id: other.id }).ok, true);
   run(room, clock, (gg) => gg.phase === 'arena');
   const S = g.siege; assert.equal(S.lanes.size, 6, 'every smith fights down their own lane');
-  for (const L of S.lanes.values()) { assert(L.frames.length > 2 && L.ev.length > 0, 'a timeline to play back'); assert.equal(L.squad[0].kind === 'you' || L.squad.some((m) => m.kind === 'you'), true); }
+  for (const L of S.lanes.values()) { assert(L.ev.length > 0 && L.ev.every((e, i) => i === 0 || e.k === 'die' || e.k === 'ko' || e.t >= L.ev[i - 1].t), 'a turn-by-turn timeline to play back'); assert.equal(L.squad[0].kind === 'you' || L.squad.some((m) => m.kind === 'you'), true); }
   assert.equal(S.lanes.get(p.id).squad.find((m) => m.kind === 'you').id, p.id, 'you lead your own squad');
   // the TV gets the siege but no private state; the phone gets its own result
   const tv = room.game.tv(); assert(tv.siege && !('smiths' in tv) && !tv.siege.lanes && tv.siege.show.length <= 6, 'the TV gets at most six lanes');
@@ -216,9 +219,9 @@ test('the slow build: battle 1 is you alone vs two rats; each order adds a compa
   assert.equal(g.view(p).orderFor, null, 'the first order is your own');
   g.closeForge(); g.runSiege(); let L = g.siege.lanes.get(p.id);
   assert.equal(L.squad.length, 1); assert.equal(L.foes.length, 2); assert.equal(L.won, true, 'even a late dagger beats the tutorial rats');
-  g.siegeResults(); g.nextTier(); assert.equal(g.view(p).orderFor.key, 'bramble', 'Bramble the Badger orders the second weapon');
+  g.siegeResults(); g.nextTier(); assert.equal(g.view(p).orderFor.key, 'bramble', 'Bramble the Squire orders the second weapon');
   assert.equal(g.smiths.get(p.id).cur.for, 'bramble');
-  g.closeForge(); g.runSiege(); L = g.siege.lanes.get(p.id); assert.equal(L.squad.length, 2); assert(L.squad.some((m) => m.species === 'badger'));
+  g.closeForge(); g.runSiege(); L = g.siege.lanes.get(p.id); assert.equal(L.squad.length, 2); assert(L.squad.some((m) => m.id === 'bramble'));
   g.siegeResults(); g.nextTier(); assert.equal(g.view(p).orderFor.archer, true, 'a bow is ordered by an archer');
 });
 

@@ -175,7 +175,9 @@ body.g-forge { --fg-ember: #ff7a2a; --fg-gold: #ffc94a; --fg-iron: #9aa3ad; --fg
 .fg-hud-r { display: grid; justify-items: end; font-weight: 700; }
 .fg-hud-meter { position: absolute; left: 14px; right: 14px; top: calc(max(8px, env(safe-area-inset-top)) + 60px); height: 8px; border-radius: 4px; background: rgba(0, 0, 0, 0.45); overflow: hidden; pointer-events: none; }
 .fg-hud-meter i { display: block; height: 100%; width: 100%; background: #7dff8a; transition: width 0.15s; }
-.fg-hud-bot { position: absolute; left: 8px; right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 1fr 0.8fr; gap: 6px; }
+.fg-hud-bot { position: absolute; left: 8px; right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.fg-hud-bot.solo { grid-template-columns: 1fr; left: 25%; right: 25%; }
+.fg-shopbtn { animation: fg-pulse 1.6s ease-in-out 4; }
 .fg-hud-bot button { font: 16px 'Fredoka', sans-serif; font-weight: 700; padding: 10px 4px; border-radius: 12px; border: 2px solid #1a0e08; background: linear-gradient(180deg, #7a5230, #5a3a20); color: #fff3d6; box-shadow: 0 4px 0 #2a1608; }
 .fg-hud-bot button.on { background: linear-gradient(180deg, #ffb04a, #ff6a1a); color: #1a0e08; }
 .fg-hud-name { position: absolute; left: 10px; right: 10px; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 58px); display: grid; grid-template-columns: 1fr auto; gap: 8px; }
