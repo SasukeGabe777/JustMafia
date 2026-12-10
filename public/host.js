@@ -33,8 +33,11 @@
   };
 
   // ---------- prefs & session ----------
+  // The narrator is subtitles only by default (voice: false); turn "Read narration aloud" on in ⚙️ to hear
+  // it. Prefs saved before this default (no v2) start subtitles-only once too.
   const prefs = (() => {
-    try { return Object.assign({ voice: true, sfx: true, music: true, voiceName: '', volVoice: 100, volMusic: 80, volSfx: 100, musicMix: 'mix' }, JSON.parse(localStorage.getItem('mt.hostPrefs') || '{}')); } catch { return { voice: true, sfx: true, music: true, voiceName: '', volVoice: 100, volMusic: 80, volSfx: 100 }; }
+    const base = { voice: false, sfx: true, music: true, voiceName: '', volVoice: 100, volMusic: 80, volSfx: 100, musicMix: 'mix', v2: true };
+    try { const saved = JSON.parse(localStorage.getItem('mt.hostPrefs') || '{}'); if (!saved.v2) { saved.voice = false; saved.v2 = true; } return Object.assign(base, saved); } catch { return base; }
   })();
   const savePrefs = () => { try { localStorage.setItem('mt.hostPrefs', JSON.stringify(prefs)); } catch { /* ignore */ } };
   const getSession = () => { try { return JSON.parse(localStorage.getItem('mt.host') || 'null'); } catch { return null; } };
@@ -467,7 +470,15 @@
     }
     $('#btn-pause').textContent = state.paused ? '▶ Resume' : '⏸ Pause';
     updateTimer();
+    placeComposition();
   }
+  // The roles in play sit just under the day/night heading (and its help lines), never behind them.
+  function placeComposition() {
+    const c = $('#composition'), h = $('#hud-left'); if (!c || !h || c.hidden) return;
+    requestAnimationFrame(() => { const b = h.getBoundingClientRect().bottom; c.style.top = Math.max(92, Math.round(b + 14)) + 'px'; });
+  }
+  window.addEventListener('resize', () => placeComposition());
+  if (window.ResizeObserver && $('#hud-left')) new ResizeObserver(() => placeComposition()).observe($('#hud-left'));
 
   function updateTimer() {
     const el = $('#hud-timer');

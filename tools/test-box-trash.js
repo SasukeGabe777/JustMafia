@@ -1014,16 +1014,17 @@ test('iso view: screen directions turn into the world directions that look the s
   assert(src.includes('const s = V.k / 0.8 / ZOOM_OUT;') && /const ZOOM_OUT = 1.08;/.test(src) && /cx: isoX\(fx0, fy0\)/.test(src) && !/lead\(/.test(src), 'iso camera: centred, no lead, area-matched scale');
   const k = 390 / 500, s = k / 0.8 / 1.08, oldArea = (844 / k) * (390 / k), isoArea = (844 * 390) / (s * s * 0.64); assert(Math.abs(isoArea / oldArea - 1.08 * 1.08) < 1e-9, 'the visible ground: 8% further out each way (never closer)');
 });
-test('JustZombies: the new name everywhere players see it; its own address (/zombies), a big game with JustMafia and JustRaiseDucks; JustKingdoms on the More games shelf', () => {
+test('JustZombies: the new name everywhere players see it; its own address (/zombies), on the More games shelf (JustForge took its big tile); JustKingdoms a regular tile', () => {
   const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
   assert.equal(def.name, 'JustZombies'); assert.equal(def.key, 'trash');
   const hub = read('public/hub.html'), big = hub.slice(hub.indexOf('<section class="tiles big" id'), hub.indexOf('</section>', hub.indexOf('<section class="tiles big" id')));
-  assert.deepEqual([...big.matchAll(/data-game="([a-z]+)"/g)].map((m) => m[1]), ['mafia', 'ducks', 'trash'], 'the big three');
-  assert(/<a class="tile live trash" href="\/zombies"[^>]*>[\s\S]*?<h2>JustZombies<\/h2>/.test(big), 'the JustZombies big tile');
-  const small = hub.slice(hub.indexOf('<section class="tiles small" aria')); assert(/data-game="kingdoms"[^>]*data-type="action"/.test(small) && /href="\/kingdoms"/.test(small), 'JustKingdoms is a regular tile (still at /kingdoms)');
+  assert.deepEqual([...big.matchAll(/data-game="([a-z]+)"/g)].map((m) => m[1]), ['mafia', 'ducks', 'forge'], 'the big three');
+  const small = hub.slice(hub.indexOf('<section class="tiles small" aria'));
+  assert(/<a class="tile live trash" href="\/zombies"[^>]*>/.test(small), 'the JustZombies tile, on the More games shelf');
+  assert(/data-game="kingdoms"[^>]*data-type="action"/.test(small) && /href="\/kingdoms"/.test(small), 'JustKingdoms is a regular tile (still at /kingdoms)');
   assert(read('box/index.js').includes("app.get('/zombies'") && read('box/index.js').includes("app.get('/zombies/play'") && read('box/index.js').includes("app.get('/kingdoms'"), 'routes');
-  assert(/STANDALONE = \{ ducks: 'ducks', trash: 'zombies', kingdoms: 'kingdoms' \}/.test(read('one-code.js')), 'one code sends phones to /zombies/play');
-  assert(read('public/party/party.js').includes("games: ['ducks', 'trash', 'mafia']"), 'Party Mode big games');
+  assert(/STANDALONE = \{ ducks: 'ducks', trash: 'zombies', kingdoms: 'kingdoms'(, forge: 'forge')? \}/.test(read('one-code.js')), 'one code sends phones to /zombies/play');
+  assert(read('public/party/party.js').includes("games: ['ducks', 'forge', 'mafia']"), 'Party Mode big games');
   for (const f of ['public/box/games/trash.js', 'public/box/intros/trash.js', 'public/box/titles/trash.js', 'public/box/play.webmanifest', 'public/hub.html', 'public/party/party.js']) assert(!/TrashZombies|Trash<b>Zombies/.test(read(f)), f + ' says JustZombies');
   assert(read('public/box/tv.js').includes("const PATHS = { zombies: 'trash' }"), 'the TV page knows /zombies');
   const cl = read('public/box/games/trash.js'); assert(/standalone: true, smallToo: true, path: 'zombies', title: titleScreen/.test(cl) && /creditsHtml\(\)/.test(cl), 'own title screen + credits');

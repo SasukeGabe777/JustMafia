@@ -23,15 +23,22 @@
     for (let y = 0; y < H * 0.75; y += 46) for (let x = (y / 46) % 2 ? -46 : 0; x < W; x += 92) g.strokeRect(x, y, 92, 46);
     const rack = [{ type: 'greatsword', mat: 'steel', grip: 'leather' }, { type: 'axe', mat: 'iron', grip: 'wire' }, { type: 'spear', mat: 'bronze', grip: 'silk' }, { type: 'warhammer', mat: 'starsteel', grip: 'leather', gem: 'sapphire' }, { type: 'longsword', mat: 'emberglass', grip: 'silk', gem: 'ruby' }, { type: 'mace', mat: 'copper', grip: 'leather' }];
     rack.forEach((w, i) => A.weapon(g, w, W * (0.58 + i * 0.07), H * 0.62, H * 0.42, -Math.PI / 2 + (i % 2 ? 0.08 : -0.08)));
-    A.furnace(g, W * 0.16, H * 0.92, H * 0.85, t, 0.75);
+    if (A.props) A.props.furnace(g, W * 0.16, H * 0.92, H * 0.5, H * 0.5, t, 0.8, [255, 150, 40]); else A.furnace(g, W * 0.16, H * 0.92, H * 0.85, t, 0.75);
     const ax = W * 0.42, ay = H * 0.92, as = Math.min(W * 0.32, H * 0.55);
     A.anvil(g, ax, ay, as);
     const cyc = (t % 1.1) / 1.1, hx = ax + as * 0.05, hy = ay - as * 0.42;
     A.weapon(g, { type: 'longsword', mat: 'steel', grip: 'leather' }, ax - as * 0.45, hy - 4, as * 0.95, 0, { hot: 0.85 });
     if (cyc < 0.06 && t - S.lastHit > 0.5) { S.lastHit = t; S.sp.spawn(hx, hy - 6, 26, 1.3); }
-    // the hammer: lifts slowly, falls fast
-    const ang = cyc < 0.12 ? -1.2 + (cyc / 0.12) * 1.2 : -1.2 * Math.sin(Math.min(1, (cyc - 0.12) / 0.88) * Math.PI / 2);
-    g.save(); g.translate(hx + as * 0.38, hy - 4); g.rotate(ang); g.fillStyle = '#6a4a2a'; g.fillRect(-as * 0.38, -6, as * 0.38, 12); g.fillStyle = '#4a4e56'; g.fillRect(-as * 0.44, -as * 0.08, as * 0.1, as * 0.16); g.strokeStyle = '#111'; g.lineWidth = 3; g.strokeRect(-as * 0.44, -as * 0.08, as * 0.1, as * 0.16); g.restore();
+    // the hammer, held by its handle end to the right: it lifts slowly (the head rises up and back), then
+    // falls fast so the head's face lands flat on top of the glowing blade
+    const lift = cyc < 0.12 ? 1 - cyc / 0.12 : Math.sin(Math.min(1, (cyc - 0.12) / 0.88) * Math.PI / 2), ang = 1.25 * lift;
+    const hl = as * 0.42, hw = as * 0.07, hh = as * 0.16, bladeTop = hy - 4 - as * 0.058;
+    g.save(); g.translate(hx + hl, bladeTop - hh / 2); g.rotate(ang);
+    g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = '#1a0e08';
+    g.beginPath(); g.rect(-hl, -hw / 3, hl + as * 0.04, hw * 0.66); g.fillStyle = '#7a5230'; g.fill(); g.stroke(); // the handle
+    g.beginPath(); g.rect(-hl - hw, -hh / 2, hw * 2, hh); const mg = g.createLinearGradient(-hl - hw, 0, -hl + hw, 0); mg.addColorStop(0, '#9aa3ad'); mg.addColorStop(1, '#4a4e56'); g.fillStyle = mg; g.fill(); g.stroke(); // the head (its face points down)
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(-hl - hw + 3, -hh / 2 + 3, hw * 0.5, hh - 6);
+    g.restore();
     S.sp.step(g, dt);
     S.emb = S.emb || Array.from({ length: 50 }, () => ({ x: Math.random(), y: Math.random(), v: 0.02 + Math.random() * 0.05, r: 1 + Math.random() * 2.5 }));
     g.save(); g.globalCompositeOperation = 'lighter';
@@ -88,27 +95,46 @@
       <div class="fg-st-pic">${pic}${st.mat ? `<span class="fg-ore" style="--c:${esc((s.ores[st.mat] || {}).color || '#999')}">${esc(ORE_NAME(s, st.mat))}</span>` : ''}</div>
       ${st.done && st.weapon ? `<div class="fg-st-done">${stars(st.weapon.stars)}<small>${nm(st.weapon.name)}</small></div>` : stepPips(s, st)}</div>`;
   }
+  // The customer's extra wish, and the wave's weakness (both on the TV and the phone).
+  const reqLine = (R) => (R ? `<p class="fg-req">📜 Request: ${R.icon} ${esc(R.text)} · <b>+🪙 ${R.bounty || R.bonus}</b></p>` : '');
+  const WNAME = { dagger: 'daggers', shortsword: 'short swords', axe: 'axes', shortbow: 'shortbows', spear: 'spears', mace: 'maces', longsword: 'longswords', longbow: 'longbows', warhammer: 'warhammers', greatsword: 'greatswords' };
+  function traitLine(s, big) {
+    const M = s.monster, T = M && s.traits && s.traits[M.trait]; if (!T) return '';
+    const vs = Object.entries(T.vs), good = vs.filter(([, k]) => k >= 1.2).map(([w]) => WNAME[w] || w), badW = vs.filter(([, k]) => k <= 0.8).map(([w]) => WNAME[w] || w);
+    return `<p class="fg-trait${big ? ' big' : ''}">${T.icon} <b>${esc(T.name)}</b>: ${esc(T.about)}${big ? `<br><span class="good">💪 ${esc(good.join(', '))}</span>${badW.length ? ` <span class="bad">🚫 ${esc(badW.join(', '))}</span>` : ''}` : ''}</p>`;
+  }
   function tvForge(s) {
     const W = s.weapon, list = s.stations || [], size = list.length > 60 ? 'mini' : list.length > 20 ? 'small' : '';
     const done = list.filter((x) => x.done).length;
-    const order = W ? `<div class="fg-order"><div class="fg-order-pic">${wimg({ type: W.key, mat: 'steel', grip: 'leather' }, 150)}</div><div><small>ORDER ${s.tier + 1} OF ${s.tiers} · ${s.orderFor ? esc(s.orderFor.title.toUpperCase()) + ' NEEDS A' : 'YOUR OWN'}</small><h2>${esc(W.name)}</h2>
-      <p>${W.parts.length} mould${W.parts.length > 1 ? 's' : ''} · then the ${s.monster ? esc(s.monster.name) + ' ' + s.monster.icon : 'Arena'}</p><p class="fg-done-n">✅ ${done} of ${list.length} smiths done</p></div></div>` : '';
+    const C = s.career;
+    const order = W ? `<div class="fg-order"><div class="fg-order-pic">${wimg(C ? legendW(C.here) : { type: W.key, mat: 'steel', grip: 'leather' }, 150)}</div><div><small>${C ? `STOP ${C.here.i + 1} · ${esc(C.here.place.toUpperCase())} · ${esc(C.here.who.toUpperCase())} NEEDS` : `ORDER ${s.tier + 1} OF ${s.tiers} · ${s.orderFor ? esc(s.orderFor.title.toUpperCase()) + ' NEEDS A' : 'YOUR OWN'}`}</small><h2>${C ? '✨ ' : ''}${esc(W.name)}</h2>
+      <p>${W.parts.length} mould${W.parts.length > 1 ? 's' : ''} · then the ${s.monster ? esc(s.monster.name) + ' ' + s.monster.icon : 'Arena'}${s.bounty ? ` · bounty 🪙 ${s.bounty}` : ''}</p>${reqLine(s.request)}${traitLine(s)}<p class="fg-done-n">✅ ${done} of ${list.length} smiths done</p></div></div>` : '';
     return `<div class="fg-forge"><div class="fg-forge-l">${order}<div class="fg-row-title">🔥 Forge Row</div><div class="fg-stations ${size}">${list.map((st) => station(s, st, size)).join('')}</div></div>
       <aside class="fg-side"><h3>🏅 Top smiths</h3>${leaders(s)}<h3>📣 The Row</h3>${ticker(s)}</aside></div>`;
   }
   function tvCall(s) {
     const M = s.monster, c = s.stanceCount || {}, total = Object.values(c).reduce((a, b) => a + b, 0) || 1;
     return `<div class="fg-call"><div class="fg-gate"><canvas class="fg-mon-cv" data-keep></canvas></div><div class="fg-call-info"><small>THE ARENA · WAVE ${s.tier + 1} OF ${s.tiers}</small><h2>${M ? M.icon + ' ' + esc(M.name) : ''}</h2>
-      <p>Your heroes carry the weapons you just forged. Pick a stance on your phone, and call who will deal the most damage!</p>
+      ${M && M.boss ? `<p class="fg-boss">☠️ BOSS: at half health it ${M.phase === 'summon' ? 'calls for help' : 'flies into a rage'}!</p>` : ''}${traitLine(s, true)}
+      <p>Pick the weapon you lead with on your phone (play to the monster’s weakness), a stance, and call who will deal the most damage!</p>
       <div class="fg-stance-bars">${Object.entries(s.stances).map(([k, x]) => `<div><span>${x.icon} ${esc(x.name)}</span><i style="width:${Math.round(100 * (c[k] || 0) / total)}%"></i><b>${c[k] || 0}</b></div>`).join('')}</div></div></div>`;
   }
   function tvResults(s) {
     const S = s.siege; if (!S) return '';
     const top = S.heroes.slice().sort((a, b) => b.dmg - a.dmg), mvp = top[0], max = (mvp && mvp.dmg) || 1;
-    return `<div class="fg-res ${S.won ? 'won' : 'lost'}"><h2>${S.won ? `🏆 The ${esc(S.monster.name)} are beaten!` : `💨 The ${esc(S.monster.name)} held the Arena…`}</h2>
+    const C = s.career;
+    return `<div class="fg-res ${S.won ? 'won' : 'lost'}"><h2>${S.endless ? (S.won ? `🛡️ Wave ${S.wave} held! Wave ${S.wave + 1} is coming…` : `💀 The crew fell on wave ${S.wave}: ${S.reached} wave${S.reached === 1 ? '' : 's'} survived${S.record ? ' · ✨ A NEW RECORD!' : ''}`) : C ? (S.won ? `🏆 The road past ${esc(C.here.place)} is clear! ✨ ${esc(C.here.name)} is legend` : `💨 The ${esc(S.monster.name)} held ${esc(C.here.place)}… once more!`) : S.won ? `🏆 The ${esc(S.monster.name)} are beaten!` : `💨 The ${esc(S.monster.name)} held the Arena…`}</h2>
       <div class="fg-res-row">${mvp ? `<div class="fg-mvp"><small>MVP</small>${BOX.body ? BOX.body({ id: mvp.id, name: mvp.name }, 220, { mood: 'grin' }) : ''}<b>${nm(mvp.name)}</b>${wimg(mvp.w, 90)}<span>${nm(mvp.w.name)} · ${mvp.dmg} damage</span></div>` : ''}
       <ol class="fg-dmg">${top.slice(0, 10).map((h) => `<li>${face(h, 34)}<b>${nm(h.name)}</b><i style="width:${Math.round(100 * h.dmg / max)}%"></i><span>${h.dmg}${h.ko != null ? ' 💫' : ''}</span></li>`).join('')}</ol>
       <aside class="fg-side"><h3>🏅 Standings</h3>${leaders(s, 8)}</aside></div></div>`;
+  }
+  function tvEndlessIntro(s) {
+    const E = s.endless || {};
+    return `<div class="fg-endless"><div class="fg-endless-in"><small>THE FINALE</small><h2>♾️ The Endless Siege</h2>
+      <p>Everyone together, each with their strongest weapon. Wave after wave, every one tougher than the last, until the crew falls.</p>
+      <p class="fg-endless-rec">${E.best ? `🏆 Record to beat: <b>${E.best} waves</b>` : 'No record yet: set one!'}</p>
+      <div class="fg-best">${(s.standings || []).slice(0, 10).map((r) => `<div class="fg-bcard">${face(r, 48)}<b>${nm(r.name)}</b>${r.best ? wimg(r.best, 64) : ''}</div>`).join('')}</div>
+      <p class="fg-fine">📱 Cheer from your phones during the fights!</p></div></div>`;
   }
   function tvTourneyCall(s) {
     return `<div class="fg-tcall"><h2>🏟️ The Grand Tournament</h2><p>Every smith brings their best weapon. ${s.players > 16 ? 'A battle royale picks 16 for the bracket, then duels.' : s.players === 1 ? 'A lone smith takes on three champions.' : 'A bracket of duels.'} One stance a fight. Winner takes the crown!</p>
@@ -122,8 +148,19 @@
     return `<div class="fg-dcall"><h2>⚔️ ${esc(title)}</h2><p>Fighters: pick your stance. Everyone else: bet on a winner!</p>
       <div class="fg-matches n${Math.min(8, T.round.length)}">${T.round.map((m) => (m.bye ? `<div class="fg-match bye">${side(m.a || m.b, m.wa || m.wb)}<em>BYE: straight through</em></div>` : `<div class="fg-match">${side(m.a, m.wa)}<em>VS</em>${side(m.b, m.wb)}</div>`)).join('')}</div></div>`;
   }
+  // Career: where the crew got to, and its hall of legends.
+  const townLine = (C) => (C.town ? `<p class="fg-townline">🏘️ Town funds 🪙 ${C.town.funds}${Object.entries(C.town.defs).map(([k, d]) => ` · ${d.icon} ${'★'.repeat(C.town.b[k])}${'☆'.repeat(3 - C.town.b[k])}`).join('')}${C.endless ? ` · ♾️ record ${C.endless}` : ''}</p>` : '');
+  function careerPanel(C) {
+    if (!C) return '';
+    return `<div class="fg-career"><h3>${C.region ? C.region.icon + ' ' + esc(C.region.name) : '🛤️ The Road of Legends'}${C.age > 1 ? ` · Age ${C.age}` : ''} · next: stop ${C.stop + 1}${C.saved ? ' · 💾 saved' : ''}</h3>${townLine(C)}
+      <div class="fg-roadmap">${C.road.map((r) => `<div class="fg-rstop ${r.done ? 'done' : ''} ${r.here ? 'here' : ''}"><div class="fg-rpic">${wimg(legendW(r), 64)}</div><b>${esc(r.name)}</b><small>${esc(r.place)}</small></div>`).join('<i class="fg-rpath"></i>')}</div>
+      ${C.legends.length ? `<p class="fg-hall">🏛️ Legends forged: ${C.legends.map((l) => `<span>${esc(l.name)}${l.lap ? ` ★${l.lap + 1}` : ''}${l.by ? ` <em>by ${nm(l.by)}</em>` : ''}</span>`).join(' · ')}</p>` : ''}</div>`;
+  }
   function tvOver(s) {
     const st = s.standings || [], pod = [st[1], st[0], st[2]];
+    if (s.career) return `<div class="fg-over"><h2>🛤️ ${s.career.wins ? `${s.career.wins} stop${s.career.wins > 1 ? 's' : ''} cleared tonight!` : 'The road was hard tonight…'}</h2>${careerPanel(s.career)}
+      <div class="fg-awards">${(s.awards || []).map((a) => `<div class="fg-award">${a.id ? face(a, 44) : '<span class="fg-npc">🛤️</span>'}<div><b>${a.icon} ${esc(a.title)}</b><span>${nm(a.name)}</span><small>${nm(a.why || '')}</small></div></div>`).join('')}</div>
+      <ol class="fg-final">${st.slice(0, 10).map((r, i) => `<li><em>${i + 1}</em>${face(r, 28)}<b>${nm(r.name)}</b><span>${r.points}</span></li>`).join('')}</ol></div>`;
     return `<div class="fg-over"><h2>🏆 ${st[0] ? nm(st[0].name) + ' is the Master of the Forge!' : 'The forges cool…'}</h2>
       <div class="fg-podium">${pod.map((r, i) => (r ? `<div class="fg-pod p${[2, 1, 3][i]}">${BOX.body ? BOX.body(r, [170, 230, 140][i], { mood: i === 1 ? 'grin' : 'smile' }) : ''}${r.best ? wimg(r.best, 70) : ''}<b>${nm(r.name)}</b><span>${r.points} pts</span><div class="fg-step">${[2, 1, 3][i]}</div></div>` : '<div></div>')).join('')}</div>
       <div class="fg-awards">${(s.awards || []).map((a) => `<div class="fg-award">${face(a, 44)}<div><b>${a.icon} ${esc(a.title)}</b><span>${nm(a.name)}</span><small>${nm(a.why || '')}</small></div></div>`).join('')}</div>
@@ -148,22 +185,124 @@
   }
   // The battles on the TV: up to six squads' fights at once, each on its own stage in a grid (one fills the
   // screen, two sit side by side, then 2×2 and 3×2).
+  // Which land a battle is fought in: the Career stop's, a land for each Endless wave, or the Arena's.
+  const ENDLESS_LANDS = ['meadow', 'forest', 'frost', 'desert', 'crystal', 'mushroom', 'cloud', 'ember'];
+  function landOf(s, S) {
+    if (S && S.endless) return ENDLESS_LANDS[(S.wave - 1) % ENDLESS_LANDS.length];
+    if (s.career && s.career.here) return s.career.here.biome || 'meadow';
+    return S && S.monster && (S.monster.boss || S.monster.key === 'golems') ? 'ember' : 'meadow';
+  }
+  const clean = (x) => String(x || '').replace(/[<>]/g, '');
+  // Cheers from the phones float up the TV during a battle.
+  function drawCheers(g, W, H, s) {
+    const list = s.cheers || [], now = performance.now();
+    TV.cheerSeen = TV.cheerSeen || new Map();
+    for (const ch of list) if (!TV.cheerSeen.has(ch.k)) TV.cheerSeen.set(ch.k, { ...ch, t0: now, x: 0.06 + Math.random() * 0.88 });
+    for (const [k, ch] of TV.cheerSeen) {
+      const a = (now - ch.t0) / 2600; if (a > 1) { TV.cheerSeen.delete(k); continue; }
+      const x = W * ch.x + Math.sin(a * 9 + ch.x * 20) * 14, y = H * (0.98 - a * 0.55);
+      g.globalAlpha = a < 0.8 ? 1 : (1 - a) / 0.2; g.font = `${Math.round(H * 0.06)}px serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch.e, x, y);
+      g.font = `800 ${Math.round(H * 0.018)}px 'Fredoka', sans-serif`; g.fillStyle = '#fff'; g.strokeStyle = '#1a0e08'; g.lineWidth = 3; const nmx = clean(ch.name).slice(0, 10); g.strokeText(nmx, x, y + H * 0.04); g.fillText(nmx, x, y + H * 0.04); g.globalAlpha = 1;
+    }
+  }
   function drawSiege(g, W, H, s) {
     const S = s.siege; if (!S || !S.show || !window.FORGE_WAR) return;
     const now = performance.now() / 1000, t = elapsed(), play = (S.playMs || 32000) / 1000, lanes = S.show, n = lanes.length || 1;
     const top = Math.round(H * 0.075), cols = n <= 1 ? 1 : n <= 2 ? 2 : n <= 4 ? 2 : 3, rows = Math.ceil(n / cols), gap = Math.max(4, Math.round(H * 0.008));
     const cw = (W - gap * (cols + 1)) / cols, ch = (H - top - gap * (rows + 1)) / rows;
     g.fillStyle = '#140c08'; g.fillRect(0, 0, W, H);
-    const theme = S.monster && (S.monster.boss || S.monster.key === 'golems') ? 'ember' : 'meadow';
+    const theme = landOf(s, S);
     lanes.forEach((L, i) => {
       const c = i % cols, r = Math.floor(i / cols), rowN = Math.min(cols, n - r * cols), x = gap + c * (cw + gap) + (cols - rowN) * (cw + gap) / 2, y = top + gap + r * (ch + gap);
-      const title = `${BOX.filterText ? BOX.filterText(L.name) : L.name}'s squad · ${(s.stances[L.stance] || {}).icon || ''} ${L.squad.length}`;
+      const title = S.crew ? `${L.name} · ${L.squad.length} smith${L.squad.length > 1 ? 's' : ''}` : `${BOX.filterText ? BOX.filterText(L.name) : L.name}'s squad · ${(s.stances[L.stance] || {}).icon || ''} ${L.squad.length}`;
       FORGE_WAR.lane(g, x, y, cw, ch, L, FORGE_WAR.clock(L, t, play), { now, theme, title, compact: n > 2 });
       g.strokeStyle = '#1a0e08'; g.lineWidth = 3; g.strokeRect(x, y, cw, ch);
     });
+    drawCheers(g, W, H, s);
     g.fillStyle = 'rgba(20,12,8,0.92)'; g.fillRect(0, 0, W, top);
     g.font = `900 ${Math.round(top * 0.55)}px 'Lilita One', sans-serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = '#fff3d6';
-    g.fillText(`⚔️ Battle ${(S.tier || 0) + 1}: every squad vs the ${S.monster ? S.monster.icon + ' ' + S.monster.name : ''}${S.of > n ? ` · showing ${n} of ${S.of}` : ''}`, W / 2, top * 0.72);
+    g.fillText(S.endless ? `♾️ ENDLESS SIEGE · WAVE ${S.wave}: the ${S.monster ? S.monster.icon + ' ' + S.monster.name : ''}${S.best ? ` · record ${S.best}` : ''}` : S.crew && s.career ? `🛤️ ${s.career.here.place}: the crew vs the ${S.monster ? S.monster.icon + ' ' + S.monster.name : ''}` : `⚔️ Battle ${(S.tier || 0) + 1}: every squad vs the ${S.monster ? S.monster.icon + ' ' + S.monster.name : ''}${S.of > n ? ` · showing ${n} of ${S.of}` : ''}`, W / 2, top * 0.72);
+  }
+  // ---- Co-op Career: the Road of Legends ----
+  // The crew walks the road to the next stop; whoever lives there waits by the signpost and asks for the
+  // legend (shown glowing beside them). Stops behind carry a flag; the ones ahead wait in the haze.
+  const legendW = (r) => ({ type: r.type, mat: r.mat, grip: 'silk', legend: r.key || r.legend || 'x', twin: r.twin || null, glow: r.glow, name: r.name });
+  function roadSky(g, W, H, i, t) {
+    const dusk = Math.min(1, (i % 10) / 9), sky = g.createLinearGradient(0, 0, 0, H * 0.7);
+    sky.addColorStop(0, dusk < 0.5 ? '#7ec8f0' : dusk < 0.85 ? '#f0a070' : '#3a2a5a'); sky.addColorStop(1, dusk < 0.5 ? '#d8f0ff' : dusk < 0.85 ? '#ffe0a8' : '#c86a5a');
+    g.fillStyle = sky; g.fillRect(0, 0, W, H);
+    const sun = dusk < 0.85 ? '#fff6c8' : '#f0f0ff'; g.fillStyle = sun; g.beginPath(); g.arc(W * 0.82, H * (0.14 + dusk * 0.22), H * 0.06, 0, 7); g.fill();
+  }
+  function hills(g, W, H, off, y, amp, col, seed) {
+    g.fillStyle = col; g.beginPath(); g.moveTo(0, H);
+    for (let x = 0; x <= W + 20; x += 20) { const u = (x + off) / W; g.lineTo(x, y - amp * (0.5 + 0.3 * Math.sin(u * 5.3 + seed) + 0.2 * Math.sin(u * 13.1 + seed * 2))); }
+    g.lineTo(W, H); g.closePath(); g.fill();
+  }
+  function drawRoad(g, W, H, s) {
+    const C = s.career; if (!C) return;
+    const now = performance.now() / 1000, t = elapsed(), dur = 12, k = Math.min(1, t / (dur * 0.55)), here = C.here;
+    const walkOff = C.stop * W * 0.9; // each stop has its own stretch of land; the camera holds still while the crew walks in
+    const gy = H * 0.74, B = FORGE_WAR.scene(g, 0, 0, W, H, now, here.biome || 'meadow', gy, walkOff);
+    // the road: a dirt band with ruts and stones
+    g.fillStyle = B.road; g.beginPath(); g.moveTo(0, gy - H * 0.05); g.bezierCurveTo(W * 0.3, gy - H * 0.07, W * 0.6, gy - H * 0.03, W, gy - H * 0.06); g.lineTo(W, gy + H * 0.08); g.bezierCurveTo(W * 0.6, gy + H * 0.1, W * 0.3, gy + H * 0.06, 0, gy + H * 0.08); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(90,60,30,0.35)'; g.lineWidth = 3; for (const dy of [-0.02, 0.04]) { g.beginPath(); g.moveTo(0, gy + H * dy); g.bezierCurveTo(W * 0.3, gy + H * (dy - 0.015), W * 0.6, gy + H * (dy + 0.015), W, gy + H * dy); g.stroke(); }
+    for (let i = 0; i < 18; i++) { const x = ((i * 157 - walkOff) % W + W) % W; g.fillStyle = 'rgba(120,90,60,0.5)'; g.beginPath(); g.ellipse(x, gy + H * (0.07 - (i % 4) * 0.03), 6, 3, 0, 0, 7); g.fill(); }
+    // milestones of the stops passed (flags slide away behind the crew)
+    for (const r of C.road) { if (!r.done) continue; const x = W * 0.68 - (C.stop - r.i) * W * 0.9; if (x < -80 || x > W + 80) continue; g.fillStyle = '#5a3a20'; g.fillRect(x - 3, gy - H * 0.2, 6, H * 0.2); g.fillStyle = '#2f8a4a'; g.beginPath(); g.moveTo(x + 3, gy - H * 0.2); g.lineTo(x + H * 0.07, gy - H * 0.17); g.lineTo(x + 3, gy - H * 0.14); g.fill(); }
+    // the stop: a signpost, the asker and the legend they want
+    const sx = W * 0.72, ss = H * 0.3;
+    g.fillStyle = '#6a4426'; g.fillRect(sx + ss * 0.55, gy - ss * 0.9, ss * 0.05, ss * 0.9);
+    g.save(); g.translate(sx + ss * 0.575, gy - ss * 0.78); g.rotate(-0.04); g.fillStyle = '#e8cfa0'; g.fillRect(-ss * 0.42, -ss * 0.09, ss * 0.84, ss * 0.18); g.strokeStyle = '#3a2414'; g.lineWidth = 3; g.strokeRect(-ss * 0.42, -ss * 0.09, ss * 0.84, ss * 0.18);
+    g.fillStyle = '#3a2414'; g.font = `800 ${Math.round(ss * 0.075)}px 'Fredoka', sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(here.place, 0, 0, ss * 0.8); g.restore();
+    if (window.FORGE_WAR) FORGE_WAR.leader(g, { id: 'npc-' + here.i, name: here.who, look: here.look }, sx, gy, ss * 0.62, { t: now, facing: -1 });
+    // the crew walks in from the left
+    const crew = (s.standings || []).slice(0, 8), n = crew.length || 1;
+    // Feet that don't skate: the step rate is set so a planted foot moves back exactly as fast as the walker
+    // moves forward (a foot swings ±3·STRIDE·scale at 11 rad/s of the character's clock).
+    const STRIDE = 2.2, size = H * 0.17, cs = size / 60;
+    crew.forEach((p, i) => {
+      const x0 = -W * 0.1 - i * W * 0.06, tx = W * (0.5 - i * 0.055) - (i % 2) * W * 0.01, x = lerp(x0, tx, k), y = gy + H * (0.02 + (i % 2) * 0.035);
+      const v = (tx - x0) / (dur * 0.55), rate = (v * Math.PI / 2) / (3 * STRIDE * cs) / 11; // character-clock seconds per second
+      if (window.FORGE_WAR) FORGE_WAR.leader(g, { id: p.id, name: p.name }, x, y, size, { t: k < 1 ? now * rate + i * 0.37 : now + i * 0.37, walk: k < 1, stride: STRIDE, facing: 1, w: p.best || null, mood: 'smile' });
+    });
+    void n;
+    FORGE_WAR.weather(g, 0, 0, W, H, now, here.biome || 'meadow');
+    // the region and the Age, top left; the fork in the road and the votes, bottom
+    g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `800 ${Math.round(H * 0.035)}px 'Fredoka', sans-serif`;
+    const rt = `${C.region ? C.region.icon + ' ' + C.region.name : ''}${C.age > 1 ? ' · Age ' + C.age : ''}`, rw = g.measureText(rt).width + H * 0.05;
+    g.fillStyle = 'rgba(20,12,8,0.75)'; g.beginPath(); g.roundRect(H * 0.02, H * 0.02, rw, H * 0.06, H * 0.03); g.fill(); g.fillStyle = '#ffe8b0'; g.fillText(rt, H * 0.045, H * 0.05);
+    if (C.paths && C.votes) {
+      const bw = W * 0.3, by = H * 0.86, bh = H * 0.11;
+      [['safe', 0], ['peril', 1]].forEach(([k, j]) => {
+        const bx = W / 2 + (j ? H * 0.02 : -bw - H * 0.02), R = C.pathRule[k], win = (C.votes.peril > C.votes.safe) === (k === 'peril');
+        g.fillStyle = k === 'peril' ? 'rgba(90,16,16,0.86)' : 'rgba(16,50,30,0.86)'; g.beginPath(); g.roundRect(bx, by, bw, bh, H * 0.02); g.fill();
+        if (win) { g.strokeStyle = '#ffd23f'; g.lineWidth = 4; g.stroke(); }
+        g.fillStyle = '#fff'; g.font = `800 ${Math.round(H * 0.03)}px 'Fredoka', sans-serif`; g.fillText(`${R.icon} ${C.paths[j]}`, bx + H * 0.02, by + bh * 0.33, bw - H * 0.12);
+        g.font = `600 ${Math.round(H * 0.022)}px 'Fredoka', sans-serif`; g.fillStyle = '#e8d8c0'; g.fillText(k === 'peril' ? 'Tougher monsters · ×1.5 coins · ×2 town funds' : 'Easier monsters · less pay', bx + H * 0.02, by + bh * 0.72, bw - H * 0.12);
+        g.textAlign = 'right'; g.font = `400 ${Math.round(H * 0.05)}px 'Lilita One', sans-serif`; g.fillStyle = '#ffd23f'; g.fillText(String(C.votes[k]), bx + bw - H * 0.02, by + bh / 2); g.textAlign = 'left';
+      });
+      g.textAlign = 'center'; g.font = `800 ${Math.round(H * 0.026)}px 'Fredoka', sans-serif`; g.fillStyle = '#fff'; g.strokeStyle = '#1a0e08'; g.lineWidth = 4; g.strokeText('📱 Vote for the trail on your phone!', W / 2, by - H * 0.025); g.fillText('📱 Vote for the trail on your phone!', W / 2, by - H * 0.025);
+    }
+    // when the crew arrives: the ask, in a speech bubble, and the legend glowing above the post
+    if (k >= 1) {
+      const a = Math.min(1, (t - dur * 0.55) * 2), bw = W * 0.5, bx = W * 0.47, by = H * 0.08, bh = H * 0.3;
+      g.save(); g.globalAlpha = a;
+      g.fillStyle = 'rgba(255,250,236,0.96)'; g.strokeStyle = '#3a2414'; g.lineWidth = 4; g.beginPath(); g.roundRect(bx, by, bw, bh, 24); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(sx - ss * 0.05, by + bh); g.lineTo(sx + ss * 0.05, by + bh); g.lineTo(sx, gy - ss * 0.7); g.closePath(); g.fill();
+      g.fillStyle = '#8a3a10'; g.font = `800 ${Math.round(H * 0.03)}px 'Fredoka', sans-serif`; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(`${here.icon} ${here.who}`, bx + 24, by + 18);
+      g.fillStyle = '#2a1a10'; g.font = `600 ${Math.round(H * 0.028)}px 'Fredoka', sans-serif`;
+      const words = here.ask.split(' '), lines = []; let line = ''; for (const wd of words) { const tt = line ? line + ' ' + wd : wd; if (g.measureText(tt).width > bw * 0.62) { lines.push(line); line = wd; } else line = tt; } if (line) lines.push(line);
+      lines.slice(0, 6).forEach((l, i) => g.fillText(l, bx + 24, by + 18 + H * 0.045 + i * H * 0.036));
+      const wx = bx + bw * 0.83, wy = by + bh * 0.52, wl = Math.min(bh * 0.9, bw * 0.3);
+      if (FA()) { g.save(); g.translate(wx, wy); g.rotate(-Math.PI / 4 + Math.sin(now * 1.5) * 0.05); const lw = legendW(here); if (FA().isBow(lw)) FA().weapon(g, lw, 0, 0, wl, Math.PI / 4, { t: now }); else FA().weapon(g, lw, -wl / 2, 0, wl, 0, { t: now, shine: now * 0.6 }); g.restore(); }
+      g.fillStyle = '#c2410f'; g.font = `400 ${Math.round(H * 0.034)}px 'Lilita One', sans-serif`; g.textAlign = 'center'; g.fillText(here.name, wx, by + bh - H * 0.05);
+      g.restore();
+    }
+    // the header: where we are on the road
+    g.fillStyle = 'rgba(20,12,8,0.82)'; g.fillRect(0, 0, W, H * 0.065);
+    g.fillStyle = '#ffd23f'; g.font = `400 ${Math.round(H * 0.04)}px 'Lilita One', sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillText(`🛤️ The Road of Legends · stop ${here.i + 1}${here.lap ? ` · the Far Road ★${here.lap + 1}` : ''}${C.last === 'lost' ? ' · try again!' : ''}`, W * 0.02, H * 0.034);
+    g.textAlign = 'right'; g.fillStyle = '#fff3d6'; g.font = `700 ${Math.round(H * 0.026)}px 'Fredoka', sans-serif`; g.fillText(C.saved ? '💾 Progress saved for this crew' : 'Sign in (🛍️) to save the crew’s road', W * 0.98, H * 0.034);
   }
   function drawDuels(g, W, H, s) {
     const T = s.tour, R = T && T.results ? T.results.filter((r) => !r.bye) : []; if (!R.length) return;
@@ -228,10 +367,85 @@
       if (W && H) {
         if (cv.width !== Math.round(W * d) || cv.height !== Math.round(H * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
         const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
-        try { if (s.phase === 'arena') drawSiege(g, W, H, s); else if (s.phase === 'duel') drawDuels(g, W, H, s); else if (s.phase === 'royale') drawRoyale(g, W, H, s); } catch (e) { console.error(e); }
+        try { if (s.phase === 'road') drawRoad(g, W, H, s); else if (s.phase === 'arena') drawSiege(g, W, H, s); else if (s.phase === 'duel') drawDuels(g, W, H, s); else if (s.phase === 'royale') drawRoyale(g, W, H, s); } catch (e) { console.error(e); }
       }
     }
     const mc = el.querySelector('canvas.fg-mon-cv'); if (mc) { try { drawGateMonster(mc, s); } catch (e) { console.error(e); } }
+    const mw = el.querySelector('canvas.fg-mw'); if (mw) { try { ceremony(mw); } catch (e) { console.error(e); } }
+  }
+
+  // ---------------- the Masterwork ceremony ----------------
+  // The Guild interrupts the broadcast: spotlights sweep, the weapon turns a slow 360° on a plinth so every
+  // angle shows, and the herald names the smith who made it.
+  const MW_LEN = 11;
+  function ceremony(cv) {
+    const q = TV.mwq || []; let M = TV.mw;
+    if (!M && q.length) { M = TV.mw = q.shift(); M.t0 = performance.now(); M.img = null; try { BOX.sfx && BOX.sfx('chime'); } catch (e) {} }
+    if (!M) { if (cv.style.display !== 'none') cv.style.display = 'none'; return; }
+    const t = (performance.now() - M.t0) / 1000; if (t > MW_LEN) { TV.mw = null; return; }
+    cv.style.display = 'block';
+    const W = cv.clientWidth, H = cv.clientHeight, d = Math.min(1.5, window.devicePixelRatio || 1); if (!W || !H) return;
+    if (cv.width !== Math.round(W * d) || cv.height !== Math.round(H * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
+    const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
+    const fade = Math.min(1, t / 0.6) * Math.min(1, (MW_LEN - t) / 0.7), E = (k) => 1 - Math.pow(1 - Math.max(0, Math.min(1, k)), 3);
+    g.globalAlpha = fade;
+    // the hall: a deep backdrop, banners, sweeping spotlights
+    const bg = g.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H * 0.45, W * 0.75); bg.addColorStop(0, '#3a1a10'); bg.addColorStop(0.6, '#140806'); bg.addColorStop(1, '#050202'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    for (const side of [-1, 1]) for (let i = 0; i < 2; i++) {
+      const bx = W / 2 + side * W * (0.3 + i * 0.12), bw = W * 0.07, bh = H * (0.55 - i * 0.08) * E(t / 1.2);
+      g.fillStyle = i ? '#6a0f14' : '#8a1418'; g.beginPath(); g.moveTo(bx - bw / 2, 0); g.lineTo(bx + bw / 2, 0); g.lineTo(bx + bw / 2, bh); g.lineTo(bx, bh - bw * 0.4); g.lineTo(bx - bw / 2, bh); g.closePath(); g.fill();
+      g.strokeStyle = '#ffc94a'; g.lineWidth = 3; g.stroke(); g.font = `${Math.round(bw * 0.55)}px serif`; g.textAlign = 'center'; g.fillText('⚒️', bx, bh * 0.45);
+    }
+    g.save(); g.globalCompositeOperation = 'lighter';
+    for (const [ox, sp] of [[0.15, 0.7], [0.85, -0.6], [0.5, 0.35]]) {
+      const ang = Math.sin(t * sp + ox * 9) * 0.35, sx = W * ox, tx = W / 2 + Math.tan(ang) * H * 0.7;
+      const gr = g.createLinearGradient(sx, 0, tx, H * 0.8); gr.addColorStop(0, 'rgba(255,240,190,0.35)'); gr.addColorStop(1, 'rgba(255,240,190,0)');
+      g.fillStyle = gr; g.beginPath(); g.moveTo(sx - 8, -10); g.lineTo(sx + 8, -10); g.lineTo(tx + W * 0.12, H * 0.85); g.lineTo(tx - W * 0.12, H * 0.85); g.closePath(); g.fill();
+    }
+    g.restore();
+    // the plinth and the turning weapon
+    const cx = W * 0.5, py = H * 0.74;
+    g.fillStyle = '#2a1a12'; g.beginPath(); g.ellipse(cx, py + H * 0.04, W * 0.13, H * 0.035, 0, 0, 7); g.fill();
+    g.fillStyle = '#4a3020'; g.fillRect(cx - W * 0.12, py - H * 0.01, W * 0.24, H * 0.05);
+    g.fillStyle = '#6a4a30'; g.beginPath(); g.ellipse(cx, py - H * 0.01, W * 0.12, H * 0.03, 0, 0, 7); g.fill();
+    const glow = g.createRadialGradient(cx, py - H * 0.28, 0, cx, py - H * 0.28, H * 0.35); glow.addColorStop(0, 'rgba(255,210,90,0.45)'); glow.addColorStop(1, 'rgba(255,210,90,0)'); g.fillStyle = glow; g.fillRect(cx - H * 0.4, py - H * 0.65, H * 0.8, H * 0.7);
+    const L = H * 0.44;
+    if (!M.img) { const c = document.createElement('canvas'), bow = FA().isBow(M.w); c.width = Math.round(L * (bow ? 0.6 : 0.5)); c.height = Math.round(L * 1.05); const cg = c.getContext('2d');
+      cg.translate(c.width / 2, c.height - L * 0.03); if (bow) { cg.translate(-L * 0.1, -L * 0.5); FA().weapon(cg, M.w, 0, 0, L * 0.95, 0, {}); } else FA().weapon(cg, M.w, 0, 0, L, -Math.PI / 2, {}); M.img = c; }
+    const spinK = E((t - 0.8) / 1.2), th = t * 1.25, cs = Math.cos(th), sx = Math.max(0.04, Math.abs(cs)), rise = (1 - spinK) * H * 0.25;
+    const img = M.img, iw = img.width, ih = img.height, by = py - H * 0.02 + rise;
+    g.save(); g.globalAlpha = fade * spinK;
+    for (let k = 5; k >= 0; k--) { // a little thickness: darker copies behind as it turns edge-on
+      g.save(); g.translate(cx + Math.sin(th) * k * 1.2, by); g.scale(sx * (cs < 0 ? -1 : 1), 1); g.filter = k ? 'brightness(0.35)' : `brightness(${0.75 + 0.45 * sx})`; g.drawImage(img, -iw / 2, -ih, iw, ih); g.restore();
+    }
+    g.filter = 'none';
+    // a glint that runs up the blade when it faces us
+    if (sx > 0.85) { g.save(); g.globalCompositeOperation = 'lighter'; const gy = by - ih * ((t * 0.9) % 1); const gl = g.createRadialGradient(cx, gy, 0, cx, gy, W * 0.03); gl.addColorStop(0, 'rgba(255,255,255,0.9)'); gl.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gl; g.fillRect(cx - W * 0.04, gy - W * 0.04, W * 0.08, W * 0.08); g.restore(); }
+    g.restore();
+    // sparkles
+    g.save(); g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 26; i++) { const a = i * 2.4 + t * 0.6, r = W * (0.1 + (i % 5) * 0.03), x = cx + Math.cos(a) * r, y = py - H * 0.3 + Math.sin(a * 1.3) * H * 0.25, tw = 0.5 + 0.5 * Math.sin(t * 5 + i); g.fillStyle = `rgba(255,220,120,${0.7 * tw})`; g.beginPath(); g.arc(x, y, 2 + tw * 2.5, 0, 7); g.fill(); }
+    g.restore();
+    // the herald's words
+    const txt = (s, x, y, size, col, k, font = "'Lilita One', sans-serif") => { if (k <= 0) return; g.save(); g.globalAlpha = fade * Math.min(1, k); g.font = `400 ${Math.round(size)}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = size * 0.14; g.strokeStyle = '#1a0806'; g.strokeText(s, x, y); g.fillStyle = col; g.fillText(s, x, y); g.restore(); };
+    txt('⚜️ HEAR YE, HEAR YE! THE GUILD OF THE ANVIL PRESENTS ⚜️', W / 2, H * 0.07, H * 0.035, '#ffe8b0', (t - 0.4) / 0.5);
+    txt('A MASTERWORK', W / 2, H * 0.15, H * 0.085 * (1 + 0.15 * Math.max(0, 1 - (t - 1) / 0.3)), '#ffd23f', (t - 1) / 0.3);
+    txt('“' + clean(M.w.name || '') + '”', W / 2, H * 0.24, H * 0.05, '#fff3d6', (t - 2) / 0.5);
+    txt('★★★★★', W / 2, H * 0.31, H * 0.06, '#ffc94a', (t - 2.6) / 0.4);
+    // the smith steps up beside it
+    const sk = E((t - 3.2) / 0.8), sxp = W * 0.22 - (1 - sk) * W * 0.3;
+    if (sk > 0 && window.FORGE_WAR) { g.save(); g.globalAlpha = fade * sk; FORGE_WAR.leader(g, { id: M.smith, name: M.name }, sxp, py + H * 0.04, H * 0.3, { t: t, mood: 'grin', facing: 1 }); g.restore(); }
+    txt('FORGED BY', sxp, py + H * 0.1, H * 0.03, '#e8d8c0', (t - 3.6) / 0.4, "'Fredoka', sans-serif");
+    txt(clean(M.name || 'a smith'), sxp, py + H * 0.16, H * 0.06, '#ffd23f', (t - 3.8) / 0.4);
+    // perks and who it was made for, on the right
+    const P = M.perkInfo || {}, by2 = {}; for (const k of Object.keys(P)) by2[P[k].key] = P[k];
+    const perks = (M.w.perks || []).map((k) => by2[k]).filter(Boolean);
+    let ry = H * 0.48; const rx = W * 0.79;
+    txt(`💪 ${M.w.power}   ⚡ ${M.w.speed}   🛡️ ${M.w.guard}`, rx, ry, H * 0.038, '#fff', (t - 4.6) / 0.4, "'Fredoka', sans-serif"); ry += H * 0.07;
+    perks.forEach((p, i) => { txt(`${p.icon} ${p.name}`, rx, ry, H * 0.034, '#ffe066', (t - 5.2 - i * 0.3) / 0.4, "'Fredoka', sans-serif"); ry += H * 0.055; });
+    if (M.for) txt(`for ${clean(M.for)}`, rx, ry + H * 0.02, H * 0.032, '#e8d8c0', (t - 6) / 0.4, "'Fredoka', sans-serif");
+    txt('Let the realm remember this name!', W / 2, H * 0.95, H * 0.035, '#ffe8b0', (t - 6.8) / 0.6);
+    g.globalAlpha = 1;
   }
 
   // ======================= the phone =======================
@@ -239,7 +453,13 @@
   const toast = (m) => PH.ctx && PH.ctx.toast && PH.ctx.toast(m);
   function weaponCard(v, w, extra = '') {
     if (!w) return '';
-    return `<div class="fg-wcard">${wimg(w, 96)}<div><b>${nm(w.name)}</b>${stars(w.stars)}<div class="fg-wstats"><span>💪 ${w.power}</span><span>⚡ ${w.speed}</span><span>🛡️ ${w.guard}</span><span>✨ ${w.q}%</span></div>${extra}</div></div>`;
+    return `<div class="fg-wcard">${wimg(w, 96)}<div><b>${nm(w.name)}</b>${stars(w.stars)}<div class="fg-wstats"><span>💪 ${w.power}</span><span>⚡ ${w.speed}</span><span>🛡️ ${w.guard}</span><span>✨ ${w.q}%</span></div>${perkTags(v, w)}${extra}</div></div>`;
+  }
+  // a weapon's perks (from perfect steps), as small tags
+  function perkTags(v, w) {
+    const P = (v && v.perkInfo) || {}, by = {}; for (const k of Object.keys(P)) by[P[k].key] = P[k];
+    const list = (w.perks || []).map((k) => by[k]).filter(Boolean);
+    return list.length ? `<div class="fg-perks">${list.map((p) => `<span title="${esc(p.about)}">${p.icon} ${esc(p.name)}</span>`).join('')}</div>` : '';
   }
   const phHeader = (v) => `<div class="fg-ph-top"><span class="fg-coins">🪙 ${v.me.coins}</span><span>⭐ ${v.me.points}</span><span>#${v.me.rank || '–'} of ${v.me.of}</span><span class="fg-ph-clock">${v.endsIn ? timer(v.endsIn) : ''}</span></div>`;
   function forgeBody(v) {
@@ -247,7 +467,7 @@
     if (!c || !W) return '<div class="card-box"><h3>Waiting for the next order…</h3></div>';
     const steps = v.steps, i = c.step === 'done' ? steps.length : steps.indexOf(c.step);
     const track = `<div class="fg-track">${steps.map((k, j) => `<div class="${j < i ? 'ok' : j === i ? 'now' : ''}"><i>${v.stepInfo[k].icon}</i><small>${esc(v.stepInfo[k].name)}</small></div>`).join('')}</div>`;
-    const head = `<div class="fg-orderph">${wimg({ type: W.key, mat: c.mat || 'iron', grip: 'leather' }, 72, c.step === 'done' || !c.mat ? {} : { hot: 0.7 })}<div><small>ORDER ${v.tier + 1} OF ${v.tiers}</small><h3>${esc(W.name)}</h3><span>${W.parts.length} mould${W.parts.length > 1 ? 's' : ''}${c.mat ? ' · ' + esc(ORE_NAME(v, c.mat)) : ''}</span></div></div>`;
+    const head = `<div class="fg-orderph">${wimg({ type: W.key, mat: c.mat || 'iron', grip: 'leather' }, 72, c.step === 'done' || !c.mat ? {} : { hot: 0.7 })}<div><small>${v.career ? `STOP ${v.career.here.i + 1}` : `ORDER ${v.tier + 1} OF ${v.tiers}`}</small><h3>${esc(v.career ? v.career.here.name : W.name)}</h3><span>${W.parts.length} mould${W.parts.length > 1 ? 's' : ''}${c.mat ? ' · ' + esc(ORE_NAME(v, c.mat)) : ''}</span></div></div>`;
     let body = '';
     if (c.step === 'smelt') {
       if (!PH.ore || !v.ores[PH.ore] || (!c.mat && v.ores[PH.ore].cost > v.me.coins)) PH.ore = c.mat || 'copper';
@@ -273,7 +493,32 @@
     const scores = Object.entries(c.scores || {}).map(([k, n]) => `<span>${v.stepInfo[k].icon} ${n}</span>`).join('');
     return `${head}${track}${scores ? `<div class="fg-scores">${scores}</div>` : ''}<div class="fg-work">${body}</div>`;
   }
+  // The shop is the forge itself, seen from above: tap a station to upgrade its tool (or the chest for gems).
+  const SHOP_SPOTS = [
+    ['bellows', 'furnace', 18, 30, 34], ['ladle', 'crucible', 50, 26, 22], ['hammer', 'anvil', 80, 34, 24],
+    ['tongs', 'trough', 22, 62, 26], ['whetstone', 'grindstone', 52, 58, 24], ['gems', 'chest', 82, 64, 22],
+    ['drawknife', 'bench', 22, 88, 28], ['jig', 'rack', 52, 86, 22], ['wax', 'barrel', 80, 90, 18],
+  ];
   function shopBody(v) {
+    const m = v.me, sel = PH.shopSel || null;
+    const spots = SHOP_SPOTS.map(([k, prop, x, y, h]) => {
+      const t = v.tools[k], lv = k === 'gems' ? Object.values(m.gems).reduce((a, b) => a + b, 0) : m.tools[k] || 0;
+      const afford = k === 'gems' ? Object.values(v.gems).some((gm) => m.coins >= gm.cost) : lv < 3 && m.coins >= v.toolCost[lv];
+      return `<button class="fg-spot ${sel === k ? 'on' : ''} ${afford ? 'can' : ''}" data-a="shopSel" data-k="${k}" style="left:${x}%;top:${y}%;--h:${h}%">
+        <img src="/box/games/forge-assets/props/${prop}.png" alt="">
+        <span class="fg-spot-tag">${k === 'gems' ? '💎' : t.icon}${k === 'gems' ? (lv ? ' ×' + lv : '') : ` ${'★'.repeat(lv)}${'☆'.repeat(3 - lv)}`}</span></button>`;
+    }).join('');
+    let card = '<p class="fg-shop-hint">👆 Tap a station to upgrade it</p>';
+    if (sel === 'gems') card = `<div class="fg-shop-card"><h4>💎 The gem chest</h4><p class="fg-muted">Set a gem in a hilt when you assemble.</p><div class="fg-shop">${Object.entries(v.gems).map(([k, gm]) => `<div class="fg-item"><span class="fg-ic">${gm.icon}</span><div><b>${esc(gm.name)} <em>×${m.gems[k] || 0}</em></b><small>${esc(gm.about)}</small></div><button class="btn small" data-a="buyGem" data-k="${k}" ${m.coins < gm.cost || (m.gems[k] || 0) >= 3 ? 'disabled' : ''}>🪙 ${gm.cost}</button></div>`).join('')}</div></div>`;
+    else if (sel && v.tools[sel]) {
+      const t = v.tools[sel], lv = m.tools[sel] || 0, cost = v.toolCost[lv];
+      card = `<div class="fg-shop-card"><div class="fg-shop-big">${t.icon}</div><div><h4>${esc(t.name)}</h4><div class="fg-lv">${[0, 1, 2].map((i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}<small>Level ${lv} of 3</small></div><p>${esc(t.about)}</p>
+        <small class="fg-muted">Helps the ${esc((v.stepInfo[t.step] || {}).name || t.step)} step.</small></div>
+        <button class="btn big" data-a="buyTool" data-k="${sel}" ${lv >= 3 || m.coins < cost ? 'disabled' : ''}>${lv >= 3 ? 'MAXED' : `Upgrade · 🪙 ${cost}`}</button></div>`;
+    }
+    return `<div class="fg-shop3d"><div class="fg-shop-coins">🪙 ${m.coins}</div><div class="fg-room"><div class="fg-floor"></div>${spots}</div>${card}</div>`;
+  }
+  function shopListBody(v) {
     const m = v.me;
     return `<h4>🧰 Tools (make a mini-game easier)</h4><div class="fg-shop">${Object.entries(v.tools).map(([k, t]) => { const lv = m.tools[k] || 0, cost = v.toolCost[lv]; return `<div class="fg-item"><span class="fg-ic">${t.icon}</span><div><b>${esc(t.name)} <em>Lv ${lv}/3</em></b><small>${esc(t.about)}</small></div><button class="btn small" data-a="buyTool" data-k="${k}" ${lv >= 3 || m.coins < cost ? 'disabled' : ''}>${lv >= 3 ? 'MAX' : '🪙 ' + cost}</button></div>`; }).join('')}</div>
       <h4>💎 Gems (set one in a hilt)</h4><div class="fg-shop">${Object.entries(v.gems).map(([k, gm]) => `<div class="fg-item"><span class="fg-ic">${gm.icon}</span><div><b>${esc(gm.name)} <em>×${m.gems[k] || 0}</em></b><small>${esc(gm.about)}</small></div><button class="btn small" data-a="buyGem" data-k="${k}" ${m.coins < gm.cost || (m.gems[k] || 0) >= 3 ? 'disabled' : ''}>🪙 ${gm.cost}</button></div>`).join('')}</div>
@@ -283,13 +528,37 @@
   const stancePick = (v, note = '') => `<h4>Your stance</h4><div class="fg-stances">${Object.entries(v.stances).map(([k, x]) => `<button class="fg-stance ${v.me.stance === k ? 'on' : ''}" data-a="stance" data-k="${k}"><i>${x.icon}</i><b>${esc(x.name)}</b><small>${esc(x.about)}</small></button>`).join('')}</div>${note}`;
   function callBody(v) {
     const M = v.monster, w = v.me.rack.find((x) => x.tier === v.tier) || v.me.rack[v.me.rack.length - 1];
-    return `<div class="fg-callph"><h3>${M ? M.icon + ' ' + esc(M.name) : 'The Arena'}</h3><p>Your hero fights with:</p>${weaponCard(v, w)}${stancePick(v)}
+    const T = M && v.traits && v.traits[M.trait], vsOf = (x) => (T && T.vs[x.type]) || 1;
+    const rack = v.me.rack.slice().sort((a, b) => b.power * vsOf(b) - a.power * vsOf(a));
+    const lead = rack.length > 1 ? `<h4>⚔️ Lead with <small>(you carry one into battle)</small></h4><div class="fg-rack pick">${rack.map((x) => { const k = vsOf(x); return `<button class="fg-pickw ${v.me.lead === x.id ? 'on' : ''}" data-a="lead" data-id="${esc(x.id)}">${weaponCard(v, x)}<span class="fg-vs ${k >= 1.15 ? 'good' : k <= 0.85 ? 'bad' : ''}">${k >= 1.15 ? '💪 Strong vs them' : k <= 0.85 ? '🚫 Weak vs them' : '➖ Even'} · ×${k.toFixed(2)}</span></button>`; }).join('')}</div>` : `<p>Your hero fights with:</p>${weaponCard(v, w)}`;
+    return `<div class="fg-callph"><h3>${M ? M.icon + ' ' + esc(M.name) : 'The Arena'}</h3>${M && M.boss ? '<p class="fg-boss">☠️ A BOSS!</p>' : ''}${traitLine(v, true)}${v.bounty ? `<p>🏆 Beat them for a bounty of 🪙 ${v.bounty}</p>` : ''}${lead}${stancePick(v)}
       ${v.smiths && v.smiths.length ? `<h4>🔮 Who deals the most damage? <small>(+15 🪙 if right)</small></h4><div class="fg-mvps">${v.smiths.map((x) => `<button class="fg-mvp-b ${v.me.mvp === x.id ? 'on' : ''}" data-a="mvp" data-id="${esc(x.id)}">${face(x, 26)}<b>${nm(x.name)}</b><span>💪 ${x.power}</span></button>`).join('')}</div>` : ''}</div>`;
   }
+  // Career: on the road, the next commission (who asks, what they ask for, the legend to forge).
+  function roadBody(v) {
+    const C = v.career; if (!C) return '<div class="fg-watch"><h3>🛤️ On the road…</h3></div>';
+    const h = C.here;
+    return `<div class="fg-roadph"><small>🛤️ STOP ${h.i + 1}${h.lap ? ` · THE FAR ROAD ★${h.lap + 1}` : ''} · ${esc(h.place.toUpperCase())}</small>
+      <h3>${h.icon} ${esc(h.who)}</h3><blockquote>“${esc(h.ask)}”</blockquote>
+      <div class="fg-legend">${wimg(legendW(h), 150)}<b>✨ ${esc(h.name)}</b><span>${esc(h.matName || h.mat)} · then the ${h.monster ? h.monster.icon + ' ' + esc(h.monster.name) : 'road'}</span></div>
+      <p class="fg-fine">${C.last === 'lost' ? 'They beat us last time. Forge it better!' : 'Everyone forges their own copy. Then the whole crew fights together.'}</p>
+      ${pathVote(v)}${townBody(v)}</div>`;
+  }
+  function pathVote(v) {
+    const C = v.career; if (!C.paths) return '';
+    const mine = PH.path || null;
+    return `<h4>🛤️ Which trail?</h4><div class="fg-paths">${[['safe', 0], ['peril', 1]].map(([k, j]) => `<button class="fg-path ${k} ${mine === k ? 'on' : ''}" data-a="path" data-k="${k}"><b>${C.pathRule[k].icon} ${esc(C.paths[j])}</b><small>${k === 'peril' ? 'Tougher monsters · ×1.5 coins · ×2 town funds' : 'Easier monsters · less pay'}</small><em>${C.votes[k]} vote${C.votes[k] === 1 ? '' : 's'}</em></button>`).join('')}</div>`;
+  }
+  function townBody(v) {
+    const C = v.career, T = C && C.town; if (!T) return '';
+    return `<h4>🏘️ Your home town <small>(shared funds: 🪙 ${T.funds})</small></h4><div class="fg-town">${Object.entries(T.defs).map(([k, d]) => { const lv = T.b[k], cost = T.cost[lv]; return `<div class="fg-bld"><span class="fg-ic">${d.icon}</span><div><b>${esc(d.name)} <em>${'★'.repeat(lv)}${'☆'.repeat(3 - lv)}</em></b><small>${esc(d.about)} (${esc(d.per)} a level)</small></div><button class="btn small" data-a="build" data-k="${k}" ${lv >= 3 || T.funds < cost ? 'disabled' : ''}>${lv >= 3 ? 'MAX' : '🪙 ' + cost}</button></div>`; }).join('')}</div>`;
+  }
+  const CHEERS = ['🔥', '👏', '💪', '😱', '🛡️', '⚔️'];
+  function cheerPad() { return `<div class="fg-cheers">${CHEERS.map((e) => `<button data-a="cheer" data-k="${e}">${e}</button>`).join('')}</div><p class="fg-fine">Tap to cheer: it pops up on the big screen!</p>`; }
   function siegeBody(v) {
     const S = v.siege; if (!S) return '<div class="fg-watch"><h3>⚔️ Watch the TV!</h3></div>';
     const me = S.me, L = v.me.last && v.me.last.kind === 'siege' ? v.me.last : null;
-    if (!S.reveal) return `<div class="fg-watch fg-mybattle"><h3>⚔️ Your squad vs the ${S.monster.icon} ${esc(S.monster.name)}</h3><div class="fg-battle-host" data-keep></div></div>`;
+    if (!S.reveal) return `<div class="fg-watch fg-lookup"><div class="fg-lookup-ic">📺</div><h2>Look at the big screen!</h2><p>${S.endless ? `♾️ Endless Siege · wave ${S.wave}: ` : ''}${S.crew ? 'The crew' : 'Your squad'} vs the ${S.monster.icon} ${esc(S.monster.name)}</p>${cheerPad()}</div>`;
     return `<div class="fg-watch"><h2>${S.won ? '🏆 Victory!' : '💨 They held…'}</h2>${L ? `<div class="fg-big">💥 ${L.dmg} damage</div><p>#${L.rank} of ${L.of}${L.ko != null ? ' · knocked out 💫' : ' · still standing!'}</p><p class="fg-gain">+${L.coins} 🪙 · +${L.pts} ⭐${L.called ? ' · 🔮 You called the MVP!' : ''}</p>` : ''}${S.mvp ? `<p>MVP: <b>${nm(S.mvp.name)}</b></p>` : ''}</div>`;
   }
   function tourneyCallBody(v) {
@@ -316,7 +585,7 @@
     const m = v.me, aw = (v.awards || []).filter((a) => a.id === m.id);
     return `<div class="fg-overph ${m.rank === 1 ? 'won' : ''}">${m.rank === 1 ? '<h2>🏆 Master of the Forge!</h2>' : `<h2>#${m.rank} of ${m.of}</h2>`}<div class="fg-big">⭐ ${m.points}</div>
       <p>Forged ${m.rack.length} weapon${m.rack.length === 1 ? '' : 's'} · ${m.stats.dmg} Arena damage · best quality ${m.stats.best}%${m.stats.perfect ? ` · ${m.stats.perfect} perfect steps` : ''}</p>
-      ${aw.map((a) => `<div class="fg-award-ph">${a.icon} <b>${esc(a.title)}</b></div>`).join('')}<h4>Your rack</h4>${rackBody(v)}</div>`;
+      ${aw.map((a) => `<div class="fg-award-ph">${a.icon} <b>${esc(a.title)}</b></div>`).join('')}${v.career ? `<p>🛤️ The crew is at stop ${v.career.stop + 1} of the Road of Legends${v.career.saved ? ' (saved)' : ' (sign in to save it)'}.</p>` : ''}<h4>Your rack</h4>${rackBody(v)}</div>`;
   }
   async function startStep() {
     const v = PH.v; if (PH.busy || !v) return; const c = v.me.cur; if (!c) return;
@@ -356,17 +625,26 @@
     else if (a === 'finish') {
       const name = (PH.el.querySelector('#fg-name') || {}).value || '', sel = (window.FORGE_SHOP && FORGE_SHOP.sel()) || {};
       const r = await send({ op: 'assemble', grip: sel.grip || 'leather', gem: sel.gem || null, paint: sel.paint || 'natural', name });
-      if (r && r.ok) { ctx.haptic('win'); toast('⚒️ Finished! Onto the rack it goes.'); }
+      if (r && r.ok) {
+        ctx.haptic('win');
+        const req = PH.v && PH.v.request, w = r.weapon || {};
+        toast(w.stars >= 5 ? '🌟 A MASTERWORK! Look at the TV!' : w.req === true ? `📜 Request met: +🪙 ${req ? req.bonus : ''}!` : w.req === false ? '⚒️ Finished! (The request wasn’t met this time.)' : '⚒️ Finished! Onto the rack it goes.');
+      }
     }
     else if (a === 'sheet') { PH.tab = PH.tab === k ? 'forge' : k; ctx.haptic('tap'); render(); }
     else if (a === 'teach') { if (window.FORGE_SHOP) FORGE_SHOP.teach(); PH.tab = 'forge'; render(); }
     else if (a === 'job') doJob();
+    else if (a === 'shopSel') { PH.shopSel = PH.shopSel === k ? null : k; ctx.haptic('tap'); render(); }
     else if (a === 'buyTool') send({ op: 'buy', kind: 'tool', key: k }, '🧰 Upgraded!');
     else if (a === 'buyGem') send({ op: 'buy', kind: 'gem', key: k }, '💎 Into your pouch!');
     else if (a === 'stance') send({ op: 'stance', v: k });
     else if (a === 'mvp') send({ op: 'mvp', id }, '🔮 Called it!');
     else if (a === 'bet') send({ op: 'bet', id }, '🪙 Bet placed!');
     else if (a === 'pick') send({ op: 'pick', id }, '⚔️ Weapon chosen!');
+    else if (a === 'lead') send({ op: 'lead', id }, '⚔️ You lead with it!');
+    else if (a === 'path') { PH.path = k; send({ op: 'path', v: k }, k === 'peril' ? '💀 Living dangerously!' : '🛡️ Safety first!'); }
+    else if (a === 'build') send({ op: 'build', key: k }, '🏘️ Built!');
+    else if (a === 'cheer') { const now = performance.now(); if (now - (PH.cheerAt || 0) > 350) { PH.cheerAt = now; ctx.haptic('tap'); ctx.act({ op: 'cheer', e: k }); } }
   }
   // The forge on the phone is the workshop scene (public/box/games/forge-shop.js) with a thin HUD on
   // top: the order and the clock, a quality meter while a step runs, and Shop / Rack / How on the floor.
@@ -376,10 +654,12 @@
     const assembling = c && c.step === 'assemble';
     BOX.morph(el, `<div class="fg-ws">
       <div class="fg-ws-host" data-keep></div>
-      <div class="fg-hud-top"><div class="fg-hud-order"><small>ORDER ${v.tier + 1}/${v.tiers} · FOR ${v.orderFor ? esc(v.orderFor.name.toUpperCase()) : 'YOU'}</small><b>${W ? esc(W.name) : ''}</b></div>
+      <div class="fg-hud-top"><div class="fg-hud-order"><small>${v.career ? `STOP ${v.career.here.i + 1} · FOR ${esc(v.career.here.who.toUpperCase())}` : `ORDER ${v.tier + 1}/${v.tiers} · FOR ${v.orderFor ? esc(v.orderFor.name.toUpperCase()) : 'YOU'}`}</small><b>${v.career ? '✨ ' + esc(v.career.here.name) : W ? esc(W.name) : ''}</b></div>
         <div class="fg-hud-steps">${steps.map((k, j) => `<i class="${j < i ? 'ok' : j === i ? 'now' : ''}" title="${esc(v.stepInfo[k].name)}">${v.stepInfo[k].icon}</i>`).join('')}</div>
         <div class="fg-hud-r"><span class="fg-coins">🪙 ${v.me.coins}</span><span class="fg-ph-clock">${v.endsIn ? timer(v.endsIn) : ''}</span></div></div>
       <div class="fg-hud-meter"><i></i></div>
+      ${v.request && c && c.step !== 'done' ? `<div class="fg-hud-req">📜 ${v.request.icon} ${esc(v.request.text)} <b>+🪙 ${v.request.bonus}</b></div>` : ''}
+      ${v.me.streak >= 1 && c && c.step !== 'done' ? `<div class="fg-hud-streak">🔥 ${v.me.streak} perfect in a row${v.me.streak % 3 === 2 ? ' · one more for a COMBO!' : ''}</div>` : ''}
       ${assembling ? `<div class="fg-hud-name"><input id="fg-name" maxlength="24" placeholder="Name it (optional)" autocomplete="off"><button class="btn fg-finish" data-a="finish">⚒️ FINISH</button></div>` : ''}
       <div class="fg-hud-bot ${v.shopOpen ? '' : 'solo'}">${v.shopOpen ? `<button data-a="sheet" data-k="shop" class="${PH.tab === 'shop' ? 'on' : ''} fg-shopbtn">🛒 Shop</button>` : ''}<button data-a="teach">❓ Show me again</button></div>
       ${sheet ? `<div class="fg-sheet"><div class="fg-sheet-in">${sheet}<button class="btn ghost" data-a="sheet" data-k="${PH.tab}">Back to the forge</button></div></div>` : ''}
@@ -392,7 +672,7 @@
     const host = PH.el && PH.el.querySelector('.fg-battle-host'); if (!host || !window.FORGE_WAR || !v.siege || !v.siege.lane) return;
     let cv = host.querySelector('canvas'); if (!cv) { cv = document.createElement('canvas'); host.appendChild(cv); PH.battleT0 = performance.now() - Math.max(0, (v.siege.playMs || 32000) - (v.endsIn || 0)); }
     const made = v.me.rack.filter((w) => w.tier === v.tier).pop();
-    PH.battle = { cv, lane: v.siege.lane, play: (v.siege.playMs || 32000) / 1000, show: made ? { w: made, who: v.orderFor ? `Made for ${v.orderFor.name}` : 'Your new weapon' } : null };
+    PH.battle = { cv, lane: v.siege.lane, play: (v.siege.playMs || 32000) / 1000, me: v.me.id, show: made ? { w: made, who: v.orderFor ? `Made for ${v.orderFor.name}` : made.legend ? 'Your legend' : 'Your new weapon' } : null };
     if (PH.battleRaf) return;
     const loop = () => {
       const B = PH.battle; if (!B || !document.body.contains(B.cv)) { PH.battleRaf = 0; return; }
@@ -401,7 +681,7 @@
       if (B.cv.width !== Math.round(W * d)) { B.cv.width = Math.round(W * d); B.cv.height = Math.round(H * d); }
       const g = B.cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
       const t = (performance.now() - PH.battleT0) / 1000, M = PH.v && PH.v.siege && PH.v.siege.monster;
-      FORGE_WAR.lane(g, 0, 0, W, H, B.lane, FORGE_WAR.clock(B.lane, t, B.play), { now: performance.now() / 1000, showcase: B.show, theme: M && (M.boss || M.key === 'golems') ? 'ember' : 'meadow' });
+      FORGE_WAR.lane(g, 0, 0, W, H, B.lane, FORGE_WAR.clock(B.lane, t, B.play), { now: performance.now() / 1000, showcase: B.show, me: B.me, theme: M && (M.boss || M.key === 'golems') ? 'ember' : 'meadow' });
     };
     PH.battleRaf = requestAnimationFrame(loop);
   }
@@ -414,15 +694,18 @@
     if (v.phase === 'forge') {
       tabs = `<div class="fg-tabs">${[['forge', '⚒️ Forge'], ['shop', '🛒 Shop'], ['rack', `🗡️ Rack (${v.me.rack.length})`]].map(([k, l]) => `<button class="${PH.tab === k ? 'on' : ''}" data-a="tab" data-k="${k}">${l}</button>`).join('')}</div>`;
       body = PH.tab === 'shop' ? shopBody(v) : PH.tab === 'rack' ? rackBody(v) : forgeBody(v);
-    } else if (v.phase === 'call') body = callBody(v);
+    } else if (v.phase === 'road') body = roadBody(v);
+    if (v.phase !== 'road') PH.path = null;
+    else if (v.phase === 'call') body = callBody(v);
     else if (v.phase === 'arena' || v.phase === 'results') body = siegeBody(v);
+    else if (v.phase === 'endlessIntro') body = `<div class="fg-watch fg-lookup"><div class="fg-lookup-ic">♾️</div><h2>The Endless Siege!</h2><p>Everyone fights together with their strongest weapon. How many waves can you hold?${v.endless && v.endless.best ? ` The record is ${v.endless.best}.` : ''}</p><p>📺 Watch the big screen!</p></div>`;
     else if (v.phase === 'tourneyCall') body = tourneyCallBody(v);
     else if (v.phase === 'royale') body = `<div class="fg-watch"><h3>💥 Battle royale!</h3><p>${v.out ? 'You fell, but you can still bet in the bracket.' : 'Watch the TV: 16 smiths make the bracket.'}</p></div>`;
     else if (v.phase === 'duelCall') body = duelCallBody(v);
     else if (v.phase === 'duel') body = duelBody(v);
     else if (v.phase === 'over') body = overBody(v);
     BOX.morph(el, `<div class="fg-ph">${phHeader(v)}${tabs}<div class="fg-ph-body">${body}</div></div>`);
-    if (v.phase === 'arena') phoneBattle(v); else PH.battle = null;
+    PH.battle = null; // the battle plays on the TV only
   }
 
   BOX.games.forge = {
@@ -473,19 +756,24 @@
       TV.s = s; TV.el = el;
       if (!el.querySelector('.fg-tv')) { el.innerHTML = '<div class="fg-tv"><header class="fg-top"></header><main class="fg-main"></main></div>'; TV.mode = ''; }
       if (!TV.raf) tvLoop();
+      // a masterwork that was just made gets its ceremony (once each, queued)
+      TV.seen = TV.seen || new Set(); TV.mwq = TV.mwq || [];
+      for (const m of s.master || []) if (!TV.seen.has(m.id)) { TV.seen.add(m.id); if (m.ago < 25000) TV.mwq.push({ ...m, perkInfo: s.perkInfo }); }
+      if (!el.querySelector('canvas.fg-mw')) { const c = document.createElement('canvas'); c.className = 'fg-mw'; el.querySelector('.fg-tv').appendChild(c); }
       BOX.morph(el.querySelector('.fg-top'), topBar(s));
       const main = el.querySelector('.fg-main');
-      if (s.phase === 'arena') startPlayback('siege' + s.tier, (s.siege && s.siege.playMs) || 32000, s.endsIn);
+      if (s.phase === 'arena') startPlayback('siege' + s.tier + ':' + ((s.siege && s.siege.wave) || 0), (s.siege && s.siege.playMs) || 32000, s.endsIn);
       if (s.phase === 'duel') startPlayback('duel' + (s.tour && s.tour.roundNo) + ':' + (s.tour && s.tour.ladder), (s.tour && s.tour.playMs) || 16000, s.endsIn);
       if (s.phase === 'royale') startPlayback('royale', (s.tour && s.tour.royale && s.tour.royale.playMs) || 22000, s.endsIn);
+      if (s.phase === 'road') startPlayback('road' + (s.career ? s.career.stop + ':' + s.tier : s.tier), 12000, s.endsIn);
       if (s.phase === 'call' && TV.mode !== 'call') TV.callAt = performance.now();
-      if (s.phase === 'arena' || s.phase === 'duel' || s.phase === 'royale') {
+      if (s.phase === 'arena' || s.phase === 'duel' || s.phase === 'royale' || s.phase === 'road') {
         if (TV.mode !== s.phase) main.innerHTML = '<div class="fg-stage"><canvas class="fg-play"></canvas></div>';
         TV.mode = s.phase; return;
       }
       if (TV.mode !== s.phase) main.innerHTML = '';
       TV.mode = s.phase;
-      const html = s.phase === 'forge' ? tvForge(s) : s.phase === 'call' ? tvCall(s) : s.phase === 'results' ? tvResults(s) : s.phase === 'tourneyCall' ? tvTourneyCall(s) : s.phase === 'duelCall' ? tvDuelCall(s) : s.phase === 'over' ? tvOver(s) : '';
+      const html = s.phase === 'forge' ? tvForge(s) : s.phase === 'call' ? tvCall(s) : s.phase === 'results' ? tvResults(s) : s.phase === 'tourneyCall' ? tvTourneyCall(s) : s.phase === 'duelCall' ? tvDuelCall(s) : s.phase === 'over' ? tvOver(s) : s.phase === 'endlessIntro' ? tvEndlessIntro(s) : '';
       BOX.morph(main, html);
     },
     onFx(f) { if (f.kind === 'forged' && f.stars >= 5) BOX.sfx('chime'); },

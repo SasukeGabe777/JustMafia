@@ -1,5 +1,54 @@
 # Mafia Town: expansion plan
 
+## December 10, 2026 - JustForge: workshop art, battles, balance, hand-skill mini-games, Co-op Career (branch claude/justforge)
+
+Done:
+- Workshop art: code-drawn brick forge, bellows, ore shelf, quench tub, log stump, steam box (`FORGE_ART.props`); the floor sits above the HUD; contact shadows. The pour now flows from the crucible's lip into a pour cup cut into the mould. The title/intro hammer swings from its handle and lands flat on the blade.
+- Battles rebuilt (`forge-war.js`): a stage per squad with health bars, rounds, action captions, hit effects; a TV grid (1/2/2×2/3×2); a phone roster; fights fill the battle time.
+- Balance (`forge-battle.js`, `forge.js`): monsters no longer scale with your weapons. Each wave has a fixed budget (HP and damage) measured against a "fair squad" (average quality in the material expected by that order) with a ramp: gentle start, hard finale. Better ore/wood is now a real choice, with a "⚔️ Fair fight" tag on the shelf. Win = a bounty that grows each order; loss = a little. The economy is tighter (ore costs up, forge pay down). Games are 5, 6 or 8 weapons (3 was removed).
+- Hand skill: Carve and Grind score every point of the line by distance (rushing makes the knife skip: "Too fast!"). Bend and String fight back (a tremble that grows while you hold, and a drifting target), with a hold bar; each moment is scored by closeness.
+- Co-op Career (`mode: 'career'`, `box/games/forge-career.js`): the Road of Legends. The room is one crew; at each stop someone asks for an original legendary weapon (Thornfang, Emberwake, Windcleaver, Moonwhisper, Rimefang, Umbra & Lumen (twin blades), Thunderhowl, Starfall, Sunspire, Kingsoath) in its legendary metal. Everyone forges their own copy; the crew fights together in parties of up to 5. A win moves the crew on; a loss retries the stop. Past stop 10 the Far Road laps the stops a level harder. Harder with more smiths (+2.5% each) and tuned up for a lone smith. The TV shows a road scene (the crew walks to the stop; the asker's speech bubble and the glowing legend), the road map and the hall of legends at the end. Legends glow, carry runes; twins draw two blades.
+- Saving: per crew on the signed-in players' box profiles (`forgeCareer[crewKey]`); a room resumes the record that most of its players share (at least half of that crew present). Guests play but aren't saved.
+
+Validation (real runs): `node tools/test-box-forge.js` 28 passed (new: fixed-strength waves; career with 1/4/12 bots; legends in legendary metal and parties ≤ 5; saving/resuming). Balance sims (scratch scripts) for 5/6/8-order games and career stops by crew size and skill. Headless Edge screenshots of the workshop, pour/bend/string/carve in play, the title, the battles and a full Co-op Career stop (road, forge, crew battle, results) on TV and phone.
+
+Second pass (same branch):
+- Every weapon has its own mould (dagger leaf, longsword with flared cross and wheel pommel, greatsword with lugs, bearded axe with its eye, spear leaf, six-flanged mace, hammer block and beak), stamped with its name.
+- New step 🔩 Fit (weight 0.15): each piece (guard, grip, pommel; a head on its haft; a bow's grip and nocks) swings on a crane rope; tap to drop it on its green mark; scored by distance. Metal from the second order, bows always.
+- Grind follows the weapon's real edge (built from forge-art's geometry); the bow carve follows a bow's belly (recurve tips on the shortbow).
+- All mini-games tightened (smaller bands and windows, faster pour and cooling, stronger tremble, tighter trace).
+- Walking: the career road holds the camera still and matches each walker's step to their speed (`stride` option in the character drawer, foot lift); the JustRaiseDucks Hurdle Dash duck's legs run on a gait clock tied to the scroll speed, and the forward foot lifts.
+- Validation: 28 JustForge tests and 46 JustRaiseDucks tests pass; headless shots of every mould, the Fit station (axe, longbow, longsword, warhammer), the grind edges and the road walk.
+
+Third pass (playtest ideas):
+- Perks from perfect steps (95+): each step has its own perk (Pure, Folded, Tempered, Keen, Balanced, Springy, Taut and others) that raises power, speed, guard or crits; shown as tags on weapon cards. Combos: every third step of 92+ in a row pays +6 coins with a flash banner.
+- Customer requests (quick, fine, perfect, named, painted, silk, gem): a bonus on the order card, the TV and the phone HUD; the result shows when you finish.
+- Masterwork ceremony on the TV: a 5-star weapon (not one auto-finished at the timer) takes over the screen for about 11 s. The Guild herald presents it under spotlights and banners, it turns a full 360° on a plinth with a glint, and the smith's character steps up beside it with its stats, perks and customer. Masterworks queue.
+- Monster traits (swarm, slime, shielded, skirmish, charge, brute, stone, flying, dragon) make some weapon types strong and others weak; the call screen picks your lead weapon and marks strong, weak or even. Battles show STRONG!/weak labels. Bosses: Old Emberjaw enrages at half health; Gorrak the Troll King (Career stop 5) summons two adds that run in mid-fight.
+- Sabotage in the Forge-off (party, from order 2): a lucky spark (+15), a gremlin (narrower zone) or a pickpocket (5 coins to a rival), with a banner on the phone.
+- Weapons show your mistakes as you build them and when finished: cracks, pits, dents and a dull edge on metal; a crooked guard or head after a bad fit; knots, a lopsided bend or split, and a sagging string on bows.
+- Quench rebuilt: tap to dip, the blade soaks while a gauge fills (speed wobbles), tap to pull it out in the green; too soon is soft, too long is brittle.
+- Shop rebuilt: the forge seen from above, built from the workshop's 3D props; tap a station for its tool upgrade card, or the chest for gems.
+- Outfits: JustForge gear grows to 5 slots (cap, goggles, cape, apron and a show-off weapon) and 37 items; `test-box-gear` allows the bigger shelf for this one game.
+- New end awards: Guild Legend (most Masterworks) and Customer’s Favourite (most requests met).
+- Arms on JustForge characters (road and battles): the weapon arm bends at the elbow and sways with the stride; the far arm hangs behind the body and swings opposite the legs (it used to be a stub drawn across the chest). The temporary ceremony preview page was removed.
+- Validation: 34 JustForge tests and the gear tests pass; headless shots of the ceremony demo (longsword and warhammer, no page errors), the flaws (bad and perfect greatsword, bad longbow, pitted axe, longsword and mace), the quench (ready, soak, pull, result) and the shop (overview, tool card, gems). The Masterwork ceremony, the battle phase banners and the outfits on characters were not screenshotted.
+
+Fourth pass (a longer Career, the Endless Siege, the pour, the phone in battles):
+- The Road of Legends is now a world of 25 stops in 4 regions (the Heartlands; the Sunscorch Sands; the Glimmerdeep; the Skyreach Isles), each region ending in a boss (new: Queen Sekhet the Sun Wyrm, the Geode King, Tempest the Storm Mother). Past the last stop the world begins again as a harder Age. 15 new legend metals and woods; 15 new monsters reuse the monster art, recoloured (`hue`).
+- 17 lands (biomes) drawn in code for the road and the battles: meadow, fen, mountain, forest, frost, ruins, storm, ash, ember, desert, oasis, tomb, crystal and mushroom caves, the deep forge, sky islands and clouds, with weather (snow, rain and lightning, ash, sand, leaves, spores, sparkles, mist).
+- Trails: on the road the crew votes on its phones between a safe trail (easier, less pay) and a perilous one (tougher, ×1.5 coins, ×2 town funds); the TV shows the fork and the votes. The road phase is 22 s.
+- The home town: shared funds from every battle build a Smithy (wider sweet spots), Barracks (weaker monsters), Market (more battle coins) and Ore Mine (coins every stop), 3 levels each; saved with the crew.
+- The Endless Siege (setting, on by default, both modes): after the last battle everyone fights together, each with their strongest weapon, waves 13% tougher each time, until the crew falls. Every 5th wave is a boss. The record is saved with a Career crew; a "Last Stand" award.
+- Phones during battles say to look at the big screen and offer a cheer pad; cheers float up the TV with the player's name (they don't change the fight).
+- The pour is now a smooth-flow game: the flow follows the chain with a lag and must stay in a drifting green band on a FLOW gauge (left wall, clear of the crucible and mould) until the mould is full; too fast splashes, stopping is a cold shut.
+- At most two pours per weapon (the longsword, warhammer and greatsword lost their third mould). The smelt is gentler: the band drifts at about half the speed, each pump adds less heat, and the fire cools faster the hotter it is (so an overshoot can be fixed by easing off); near the band still scores partly.
+- Validation: 38 JustForge tests pass (new: the world, trails, the town and saving, the Endless Siege on and off). Headless shots of all 17 lands and the new pour (idle, smooth, too fast, slowing). Not screenshotted: the TV road with the fork, the phone trail and town screens, the Endless Siege intro, cheers on the TV.
+
+JustMafia (same branch): the narrator is subtitles only by default ("Read narration aloud" in ⚙️ turns the voice on; prefs saved before this start subtitles-only once). The roles-in-play line now sits under the day/night heading's real bottom (it was pinned at 92px, under a HUD that reaches ~106px), and follows it as the help text changes. Checked in headless Edge: no overlap at night and during the role reveal. Also fixed `tools/test-box-trash.js`, which still expected JustZombies as a big tile (JustForge took that spot in an earlier commit).
+
+Limits: no real-phone playtest yet. The balance sims ignore tools, gems and stance choices. The Far Road's first lap is a steep step for big crews. Legend art is drawn in code: opengameart.org blocks automated downloads, so the CC0 3D weapon packs could not be fetched; `tools/forge-art-render` can render them if downloaded by hand.
+
 ## November 23, 2026 - JustPitch, the improv pitch game (branch claude/pitch)
 
 Owner: a locked game inspired by the "present while someone backstage messes you up" format, an

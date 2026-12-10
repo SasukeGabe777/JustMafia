@@ -61,10 +61,11 @@ test('every box game (and Ducks, Kingdoms) has character wearables, 1–5 items 
   for (const key of [...Object.keys(GAMES), ...FUTURE]) {
     const slots = G.slotsOf(key); assert(slots.length >= 1, key + ' has no gear');
     assert(G.GAMES_WITH_GEAR.some((s) => s.game === key && s.spot), key + ' has no wearable slot');
-    const total = G.GEAR.filter((g) => g.game === key).length; assert(total >= 3 && total <= 12, `${key}: ${total} items`);
+    // JustForge is a big game with a full outfit wardrobe (5 slots); the rest keep small shelves
+    const big = key === 'forge', total = G.GEAR.filter((g) => g.game === key).length; assert(total >= 3 && total <= (big ? 40 : 12), `${key}: ${total} items`);
     for (const slot of slots) {
       const n = G.GEAR.filter((g) => g.game === key && g.slot === slot).length;
-      assert(n >= 1 && n <= 5, `${key}.${slot}: ${n} items`);
+      assert(n >= 1 && n <= (big ? 12 : 5), `${key}.${slot}: ${n} items`);
       const s = G.GAMES_WITH_GEAR.find((x) => x.game === key && x.slot === slot);
       assert(s.label && s.default.name && s.default.value === 'classic', key + ' default');
     }

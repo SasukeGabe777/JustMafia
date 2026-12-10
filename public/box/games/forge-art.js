@@ -9,11 +9,16 @@
 //   anvil(g, x, y, s), furnace(g, x, y, s, t, heat 0..1), ember(g, …)
 (function () {
   const ORE = { copper: ['#f0a070', '#c8693a', '#7a3a1a'], bronze: ['#e9c46a', '#b8892e', '#6e4d12'], iron: ['#c4ccd4', '#8d97a2', '#4d555e'], steel: ['#eef3f8', '#b9c5d2', '#6b7886'],
-    starsteel: ['#d6e6ff', '#86aef5', '#36569a'], emberglass: ['#ffc59a', '#ff6a3d', '#9a2510'] };
+    starsteel: ['#d6e6ff', '#86aef5', '#36569a'], emberglass: ['#ffc59a', '#ff6a3d', '#9a2510'],
+    // the legendary metals (Co-op Career commissions only)
+    thornsteel: ['#d4f0c0', '#7fbf6a', '#2f5a24'], cinderbrass: ['#ffd8a0', '#ff8a3d', '#8a3008'], galeiron: ['#effbff', '#9fd6e8', '#3a6a7a'],
+    rimeglass: ['#f4fdff', '#a8e8ff', '#3a8aaa'], nightsteel: ['#8a86a8', '#3a3550', '#120f1e'], dawnsteel: ['#ffffff', '#fff4d6', '#c9b07a'],
+    thunderiron: ['#f0e8ff', '#c9b6ff', '#5a3aa8'], starheart: ['#ffffff', '#9fc4ff', '#2a3a9a'], sunforged: ['#fffbe8', '#ffe9a8', '#c99a2a'] };
   const GRIP = { leather: ['#8a5a32', '#5c3a1e'], wire: ['#b8c0c8', '#6a727a'], silk: ['#d8344a', '#8a1626'] };
   const GEM = { ruby: '#ff3355', sapphire: '#3d7dff', emerald: '#2fd27a' };
   // Woods for bows (light, mid, dark) and paints for the assembled weapon.
-  const WOOD = { pine: ['#f0d6a4', '#d9b37a', '#8a6a3a'], ash: ['#ead2a0', '#cfa66c', '#7d5a30'], yew: ['#e8a868', '#c9803f', '#6e3e16'], ironwood: ['#a07858', '#7a5236', '#3a2414'], elderheart: ['#d07890', '#9a3f5a', '#4a1426'], sunwood: ['#ffe08a', '#f0b030', '#8a5a08'] };
+  const WOOD = { pine: ['#f0d6a4', '#d9b37a', '#8a6a3a'], ash: ['#ead2a0', '#cfa66c', '#7d5a30'], yew: ['#e8a868', '#c9803f', '#6e3e16'], ironwood: ['#a07858', '#7a5236', '#3a2414'], elderheart: ['#d07890', '#9a3f5a', '#4a1426'], sunwood: ['#ffe08a', '#f0b030', '#8a5a08'],
+    moonbirch: ['#ffffff', '#e8f0ff', '#8a9ac8'], sunheart: ['#fff4b0', '#ffd45a', '#b07a10'] };
   const PAINT = { crimson: '#c0283c', royal: '#2a5ad8', forest: '#2f8a4a', gold: '#e0a92a', night: '#2a2238', snow: '#e8eef4' };
   const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16); const f = (v) => Math.max(0, Math.min(255, Math.round(v * k))); return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => f(v).toString(16).padStart(2, '0')).join(''); };
   const lerp = (a, b, k) => a + (b - a) * k;
@@ -48,12 +53,64 @@
     g.strokeStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.moveTo(x0 + w, w * 0.1); g.lineTo(x1 - w * tipK * 1.2, w * 0.05); g.stroke();
   }
   function bar(g, x0, x1, th, color, L) { g.beginPath(); g.rect(x0, -th, x1 - x0, th * 2); g.fillStyle = color; g.fill(); outline(g, Math.max(1, L * 0.012)); }
+  // A legend (Co-op Career) glows: an aura behind it, then runes along it, and a twin blade behind.
+  const isFinished = (o) => !o.stage && !o.hot;
+  function legendAura(g, w, L, t) {
+    const col = w.glow || '#fff0b0', n = parseInt(col.slice(1), 16), rgb = `${n >> 16},${(n >> 8) & 255},${n & 255}`, p = 0.75 + 0.25 * Math.sin((t || performance.now() / 1000) * 3);
+    g.save(); g.globalCompositeOperation = 'lighter';
+    const bowy = w.type === 'shortbow' || w.type === 'longbow';
+    const gr = bowy ? g.createRadialGradient(L * 0.1, 0, 0, L * 0.1, 0, L * 0.6) : g.createRadialGradient(L * 0.6, 0, 0, L * 0.6, 0, L * 0.6);
+    gr.addColorStop(0, `rgba(${rgb},${0.45 * p})`); gr.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = gr;
+    if (bowy) g.fillRect(-L * 0.5, -L * 0.6, L * 1.2, L * 1.2); else g.fillRect(-L * 0.1, -L * 0.6, L * 1.4, L * 1.2);
+    g.restore();
+  }
+  function runes(g, w, L, t) {
+    const col = w.glow || '#fff0b0'; g.save(); g.globalCompositeOperation = 'lighter'; g.strokeStyle = col; g.lineWidth = Math.max(1, L * 0.008);
+    const from = w.type === 'dagger' ? 0.42 : 0.34, to = 0.84, k = (t || performance.now() / 1000) * 1.5;
+    for (let i = 0; i < 5; i++) { const x = L * (from + (to - from) * (i + 0.5) / 5), s = L * 0.016; g.globalAlpha = 0.5 + 0.5 * Math.sin(k + i); g.beginPath(); if (i % 2) { g.moveTo(x - s, -s); g.lineTo(x + s, s); g.moveTo(x - s, s); g.lineTo(x, 0); } else { g.moveTo(x, -s); g.lineTo(x, s); g.moveTo(x - s, -s * 0.3); g.lineTo(x + s, -s * 0.3); } g.stroke(); }
+    g.restore();
+  }
+  // ---------------- flaws: the weapon looks like how it was made ----------------
+  // From the step scores (w.scores of a finished weapon, or o.scores while it is being made): a poor smelt
+  // or quench leaves cracks, a poor pour pits, a poor hammering dents, a poor grind a dull ragged edge, a
+  // poor fit a crooked guard or head; a bow: knots (carve), lopsided limbs (bend), a slack string. 0..1 each.
+  const bad = (v, from, span) => (v == null ? 0 : Math.max(0, Math.min(1, (from - v) / span)));
+  function flawsOf(w, o) {
+    const s = o.scores || w.scores; if (!s || o.noFlaws) return null;
+    const F = { crack: Math.max(bad(s.smelt, 60, 50) * 0.7, bad(s.quench, 65, 50)), pits: bad(s.pour, 75, 55), dents: bad(s.hammer, 75, 55), dull: bad(s.grind, 65, 50), tilt: bad(s.fit, 85, 70),
+      knots: bad(s.carve, 75, 55), lop: bad(s.bend, 75, 60), slack: bad(s.string, 70, 60) };
+    return Object.values(F).some((v) => v > 0.02) ? F : null;
+  }
+  function seeded(str) { let h = 2166136261; for (const ch of String(str)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
+  // Draw the flaws over a metal part spanning x0..x1 (half width hw) in the weapon's frame.
+  function metalFlaws(g, F, L, x0, x1, hw, rnd, edge = true) {
+    if (F.pits > 0) { g.fillStyle = 'rgba(30,20,20,0.55)'; const n = Math.round(F.pits * 14); for (let i = 0; i < n; i++) { const x = x0 + (x1 - x0) * (0.1 + 0.8 * rnd()), y = (rnd() - 0.5) * hw * 1.4, r = L * (0.004 + 0.007 * rnd()) * (0.6 + F.pits); g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } }
+    if (F.dents > 0 && edge) { g.fillStyle = 'rgba(20,14,10,0.75)'; const n = Math.round(F.dents * 7); for (let i = 0; i < n; i++) { const x = x0 + (x1 - x0) * (0.15 + 0.7 * rnd()), s = rnd() < 0.5 ? -1 : 1, d = L * 0.012 * (0.6 + F.dents); g.beginPath(); g.moveTo(x - d, s * hw); g.lineTo(x, s * (hw - d * 1.3)); g.lineTo(x + d, s * hw); g.closePath(); g.fill(); } }
+    if (F.dull > 0 && edge) { g.strokeStyle = `rgba(60,50,45,${0.35 + 0.4 * F.dull})`; g.lineWidth = Math.max(1, L * 0.006); g.beginPath(); for (let i = 0; i <= 24; i++) { const x = x0 + (x1 - x0) * i / 24, y = -hw * 0.92 + (rnd() - 0.5) * L * 0.012 * F.dull * 2; i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); }
+    if (F.crack > 0) {
+      const n = Math.max(1, Math.round(F.crack * 4));
+      for (let i = 0; i < n; i++) {
+        let x = x0 + (x1 - x0) * (0.2 + 0.65 * rnd()), y = (rnd() < 0.5 ? -1 : 1) * hw * 0.95; const dir = -Math.sign(y), len = hw * (0.6 + 1.0 * F.crack);
+        g.strokeStyle = 'rgba(15,8,6,0.9)'; g.lineWidth = Math.max(1, L * 0.006); g.beginPath(); g.moveTo(x, y);
+        for (let k = 0; k < 4; k++) { x += (rnd() - 0.5) * hw * 0.5; y += dir * len / 4; g.lineTo(x, y); }
+        g.stroke(); g.strokeStyle = 'rgba(255,255,255,0.25)'; g.lineWidth = Math.max(0.6, L * 0.002); g.stroke();
+      }
+    }
+  }
   function weapon(g, w, x, y, L, ang, o = {}) {
     if (!w) return;
+    const F = flawsOf(w, o), rnd = seeded((w.id || '') + w.type + (w.mat || '') + JSON.stringify(o.scores || w.scores || {})), tilt = F ? F.tilt * 0.32 * (rnd() < 0.5 ? -1 : 1) : 0;
+    // a part fitted crooked: drawn rotated about where it seats
+    const crooked = (px, py, fn) => { if (!tilt) return fn(); g.save(); g.translate(px, py); g.rotate(tilt); g.translate(-px, -py + tilt * L * 0.03); fn(); g.restore(); };
+    if (w.legend && w.twin && !o.noTwin && isFinished(o) && !(w.type === 'shortbow' || w.type === 'longbow')) { // the second blade, crossed behind
+      g.save(); g.translate(x, y); g.rotate((ang || 0) - 0.32); g.translate(-L * 0.04, L * 0.05); weapon(g, { ...w, mat: w.twin, twin: null, gem: null, glow: '#fff4d6' }, 0, 0, L * 0.96, 0, { ...o, noTwin: true }); g.restore();
+    }
     const type = w.type || 'dagger', ore = w.mat || 'iron', hot = o.hot || 0, stage = o.stage || null;
     g.save(); g.translate(x, y); g.rotate(ang || 0);
     const c = ORE[ore] || ORE.iron;
-    if (type === 'shortbow' || type === 'longbow') { bow(g, w, L, o); g.restore(); return; }
+    if (w.legend && isFinished(o)) legendAura(g, w, L, o.t);
+    if (type === 'shortbow' || type === 'longbow') { bow(g, w, L, o, F, rnd); g.restore(); return; }
+    const flawIn = (pathFn, x0, x1, hw, cy = 0, edge = true) => { if (!F) return; g.save(); pathFn(); g.clip(); g.translate(0, cy); metalFlaws(g, F, L, x0, x1, hw, rnd, edge); g.restore(); };
     if (stage === 'ingot') { // a glowing bar of metal
       g.beginPath(); g.rect(-L * 0.25, -L * 0.08, L * 0.5, L * 0.16); g.fillStyle = metalGrad(g, L, L * 0.08, ore, hot || 0.8); g.fill(); outline(g, L * 0.02);
       g.restore(); return;
@@ -66,37 +123,54 @@
       grip(g, w, L, 0, L * hilt, th);
       g.beginPath(); g.arc(-th * 0.6, 0, th * 1.5, 0, 7); g.fillStyle = metalGrad(g, L, th * 1.5, ore, hot); g.fill(); outline(g, L * 0.012); // pommel
       gemAt(g, w.gem, -th * 0.6, 0, th * 0.9);
-      blade(g, L * hilt, L, rough ? bw * 1.25 : bw, rough ? 0.6 : 2.2, ore, hot, L);
-      const gw = type === 'dagger' ? bw * 1.8 : bw * 2.6; // the guard
-      g.beginPath(); g.rect(L * hilt - th * 0.9, -gw, th * 1.8, gw * 2); g.fillStyle = hotFill(g, c[1], hot); g.fill(); outline(g, L * 0.012);
-      if (w.gem && type !== 'dagger') gemAt(g, w.gem, L * hilt, 0, th * 0.9);
+      const bw1 = rough ? bw * 1.25 : bw, tk = rough ? 0.6 : 2.2;
+      blade(g, L * hilt, L, bw1, tk, ore, hot, L);
+      flawIn(() => { g.beginPath(); g.moveTo(L * hilt, -bw1); g.lineTo(L - bw1 * tk, -bw1 * 0.9); g.lineTo(L, 0); g.lineTo(L - bw1 * tk, bw1 * 0.9); g.lineTo(L * hilt, bw1); g.closePath(); }, L * hilt, L - bw1 * tk, bw1 * 0.92);
+      const gw = type === 'dagger' ? bw * 1.8 : bw * 2.6; // the guard (crooked if it was fitted badly)
+      crooked(L * hilt, 0, () => {
+        g.beginPath(); g.rect(L * hilt - th * 0.9, -gw, th * 1.8, gw * 2); g.fillStyle = hotFill(g, c[1], hot); g.fill(); outline(g, L * 0.012);
+        if (w.gem && type !== 'dagger') gemAt(g, w.gem, L * hilt, 0, th * 0.9);
+      });
       if (type === 'greatsword') { g.strokeStyle = 'rgba(0,0,0,0.3)'; g.lineWidth = L * 0.01; g.beginPath(); g.moveTo(L * 0.3, 0); g.lineTo(L * 0.85, 0); g.stroke(); }
     } else if (type === 'axe') {
       bar(g, 0, L, th * 1.1, '#7a5230', L); grip(g, w, L, 0, L * 0.3, th * 1.2);
       const hx = L * 0.82;
-      g.beginPath(); g.moveTo(hx - L * 0.08, -th * 1.2); g.quadraticCurveTo(hx - L * 0.12, -L * 0.22, hx + L * 0.06, -L * 0.3); g.quadraticCurveTo(hx + L * 0.16, -L * 0.15, hx + L * 0.1, -th);
-      g.lineTo(hx + L * 0.1, th); g.lineTo(hx - L * 0.08, th * 1.2); g.closePath();
-      g.fillStyle = metalGrad(g, L, L * 0.2, ore, hot); g.fill(); outline(g, L * 0.016);
-      if (!rough) { g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = L * 0.012; g.beginPath(); g.moveTo(hx - L * 0.1, -L * 0.2); g.quadraticCurveTo(hx + L * 0.02, -L * 0.3, hx + L * 0.06, -L * 0.29); g.stroke(); }
-      gemAt(g, w.gem, hx, 0, th);
+      const head = () => { g.beginPath(); g.moveTo(hx - L * 0.08, -th * 1.2); g.quadraticCurveTo(hx - L * 0.12, -L * 0.22, hx + L * 0.06, -L * 0.3); g.quadraticCurveTo(hx + L * 0.16, -L * 0.15, hx + L * 0.1, -th); g.lineTo(hx + L * 0.1, th); g.lineTo(hx - L * 0.08, th * 1.2); g.closePath(); };
+      crooked(hx, 0, () => {
+        head(); g.fillStyle = metalGrad(g, L, L * 0.2, ore, hot); g.fill(); outline(g, L * 0.016);
+        flawIn(head, hx - L * 0.1, hx + L * 0.12, L * 0.11, -L * 0.13);
+        if (!rough) { g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = L * 0.012; g.beginPath(); g.moveTo(hx - L * 0.1, -L * 0.2); g.quadraticCurveTo(hx + L * 0.02, -L * 0.3, hx + L * 0.06, -L * 0.29); g.stroke(); }
+        gemAt(g, w.gem, hx, 0, th);
+      });
     } else if (type === 'spear') {
       bar(g, 0, L * 0.78, th * 0.9, '#8a6038', L); grip(g, w, L, L * 0.2, L * 0.45, th);
-      g.beginPath(); g.moveTo(L * 0.74, -th); g.quadraticCurveTo(L * 0.86, -L * 0.07, L, 0); g.quadraticCurveTo(L * 0.86, L * 0.07, L * 0.74, th); g.closePath();
-      g.fillStyle = metalGrad(g, L, L * 0.07, ore, hot); g.fill(); outline(g, L * 0.014);
-      bar(g, L * 0.72, L * 0.76, th * 1.4, hotFill(g, c[1], hot), L); gemAt(g, w.gem, L * 0.74, 0, th * 0.8);
+      const head = () => { g.beginPath(); g.moveTo(L * 0.74, -th); g.quadraticCurveTo(L * 0.86, -L * 0.07, L, 0); g.quadraticCurveTo(L * 0.86, L * 0.07, L * 0.74, th); g.closePath(); };
+      crooked(L * 0.74, 0, () => {
+        head(); g.fillStyle = metalGrad(g, L, L * 0.07, ore, hot); g.fill(); outline(g, L * 0.014);
+        flawIn(head, L * 0.76, L * 0.97, L * 0.045);
+        bar(g, L * 0.72, L * 0.76, th * 1.4, hotFill(g, c[1], hot), L); gemAt(g, w.gem, L * 0.74, 0, th * 0.8);
+      });
     } else if (type === 'mace') {
       bar(g, 0, L * 0.75, th, '#6a4a2c', L); grip(g, w, L, 0, L * 0.3, th * 1.15);
       const hx = L * 0.84, r = L * 0.13;
+      crooked(hx, 0, () => {
       for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; g.beginPath(); g.moveTo(hx + Math.cos(a - 0.3) * r * 0.6, Math.sin(a - 0.3) * r * 0.6); g.lineTo(hx + Math.cos(a) * r * (rough ? 1.1 : 1.45), Math.sin(a) * r * (rough ? 1.1 : 1.45)); g.lineTo(hx + Math.cos(a + 0.3) * r * 0.6, Math.sin(a + 0.3) * r * 0.6); g.closePath(); g.fillStyle = hotFill(g, c[1], hot); g.fill(); outline(g, L * 0.01); }
       g.beginPath(); g.arc(hx, 0, r, 0, 7); g.fillStyle = metalGrad(g, L, r, ore, hot); g.fill(); outline(g, L * 0.014);
+      flawIn(() => { g.beginPath(); g.arc(hx, 0, r, 0, 7); }, hx - r, hx + r, r * 0.9, 0, false);
       gemAt(g, w.gem, hx, 0, th);
+      });
     } else if (type === 'warhammer') {
       bar(g, 0, L * 0.86, th, '#5c3e24', L); grip(g, w, L, 0, L * 0.3, th * 1.15);
       const hx = L * 0.86;
-      g.beginPath(); g.rect(hx - L * 0.07, -L * 0.17, L * 0.14, L * 0.24); g.fillStyle = metalGrad(g, L, L * 0.12, ore, hot); g.fill(); outline(g, L * 0.016);
-      g.beginPath(); g.moveTo(hx - L * 0.05, L * 0.07); g.lineTo(hx, L * (rough ? 0.12 : 0.2)); g.lineTo(hx + L * 0.05, L * 0.07); g.closePath(); g.fillStyle = hotFill(g, c[1], hot); g.fill(); outline(g, L * 0.012);
-      gemAt(g, w.gem, hx, -L * 0.05, th);
+      crooked(hx, 0, () => {
+        const block = () => { g.beginPath(); g.rect(hx - L * 0.07, -L * 0.17, L * 0.14, L * 0.24); };
+        block(); g.fillStyle = metalGrad(g, L, L * 0.12, ore, hot); g.fill(); outline(g, L * 0.016);
+        flawIn(block, hx - L * 0.07, hx + L * 0.07, L * 0.11, -L * 0.05, false);
+        g.beginPath(); g.moveTo(hx - L * 0.05, L * 0.07); g.lineTo(hx, L * (rough ? 0.12 : 0.2)); g.lineTo(hx + L * 0.05, L * 0.07); g.closePath(); g.fillStyle = hotFill(g, c[1], hot); g.fill(); outline(g, L * 0.012);
+        gemAt(g, w.gem, hx, -L * 0.05, th);
+      });
     }
+    if (w.legend && isFinished(o) && ['dagger', 'shortsword', 'longsword', 'greatsword'].includes(type)) runes(g, w, L, o.t);
     if (hot > 0.15) { g.globalCompositeOperation = 'lighter'; const gr = g.createRadialGradient(L * 0.65, 0, 0, L * 0.65, 0, L * 0.5); gr.addColorStop(0, `rgba(255,140,40,${0.35 * hot})`); gr.addColorStop(1, 'rgba(255,80,0,0)'); g.fillStyle = gr; g.fillRect(0, -L * 0.5, L * 1.2, L); g.globalCompositeOperation = 'source-over'; }
     if (o.shine) { const k = (o.shine % 1); g.globalCompositeOperation = 'lighter'; g.fillStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.ellipse(L * (0.3 + 0.7 * k), 0, L * 0.03, L * 0.08, 0.6, 0, 7); g.fill(); g.globalCompositeOperation = 'source-over'; }
     g.restore();
@@ -104,13 +178,22 @@
   // A bow: the grip at the origin, the limbs along the local y axis (tips at -L/2 and +L/2), the belly
   // bowed towards +x, the string along x = 0 (pulled back to -x by o.draw 0..1). Stages: 'stave' (a
   // straight carved stave), 'bent' (curved, no string yet; o.bend 0..1 how far). o.arrow: a nocked arrow.
-  function bow(g, w, L, o) {
+  function bow(g, w, L, o, F = null, rnd = Math.random) {
     const c = WOOD[w.mat] || WOOD.ash, h = L / 2, stage = o.stage || null, long = w.type === 'longbow', draw = Math.max(0, Math.min(1, o.draw || 0));
     const bend = stage === 'stave' ? 0 : (o.bend != null ? o.bend : 1) * (long ? 0.2 : 0.26) * L * (1 - draw * 0.25), th = L * (long ? 0.03 : 0.036);
     const pull = -draw * L * 0.42;
-    g.beginPath(); g.moveTo(0, -h); g.quadraticCurveTo(bend * 2, -h * 0.35, bend, 0); g.quadraticCurveTo(bend * 2, h * 0.35, 0, h);
-    g.quadraticCurveTo(bend * 2 + th * 1.6, h * 0.35, bend + th * 1.6, 0); g.quadraticCurveTo(bend * 2 + th * 1.6, -h * 0.35, 0, -h); g.closePath();
+    // a badly bent stave is lopsided: the upper limb bends less than the lower one
+    const bT = bend * (1 - 0.55 * (F ? F.lop : 0)), bB = bend;
+    const limbs = () => { g.beginPath(); g.moveTo(0, -h); g.quadraticCurveTo(bT * 2, -h * 0.35, bend, 0); g.quadraticCurveTo(bB * 2, h * 0.35, 0, h);
+      g.quadraticCurveTo(bB * 2 + th * 1.6, h * 0.35, bend + th * 1.6, 0); g.quadraticCurveTo(bT * 2 + th * 1.6, -h * 0.35, 0, -h); g.closePath(); };
+    limbs();
     const gr = g.createLinearGradient(bend, 0, bend + th * 2, 0); gr.addColorStop(0, c[0]); gr.addColorStop(0.5, c[1]); gr.addColorStop(1, c[2]); g.fillStyle = gr; g.fill(); outline(g, Math.max(1.2, L * 0.012));
+    if (F && (F.knots > 0 || F.lop > 0.5)) { // knots in the wood from a rough carve; a split from bending too far
+      g.save(); limbs(); g.clip();
+      const n = Math.round(F.knots * 6); for (let i = 0; i < n; i++) { const ty = (rnd() - 0.5) * h * 1.6, tx = bend * (1 - (ty / h) ** 2) + th * 0.8; g.fillStyle = shade(c[2], 0.6); g.beginPath(); g.ellipse(tx, ty, th * 0.7, th * 0.45, 0.3, 0, 7); g.fill(); g.strokeStyle = shade(c[2], 0.4); g.lineWidth = Math.max(0.8, L * 0.004); g.beginPath(); g.ellipse(tx, ty, th * 1.1, th * 0.75, 0.3, 0, 7); g.stroke(); }
+      if (F.lop > 0.5) { g.strokeStyle = 'rgba(20,10,6,0.85)'; g.lineWidth = Math.max(1, L * 0.006); g.beginPath(); let yy = -h * 0.55, xx = bT * 1.1; g.moveTo(xx, yy); for (let k = 0; k < 4; k++) { yy += h * 0.06; xx += (rnd() - 0.3) * th; g.lineTo(xx, yy); } g.stroke(); }
+      g.restore();
+    }
     const pc = w.paint && PAINT[w.paint], gc = pc ? [pc, shade(pc, 0.6)] : GRIP[w.grip] || GRIP.leather;
     if (stage !== 'stave' && stage !== 'bent') {
       g.beginPath(); g.rect(bend - th * 0.2, -L * 0.07, th * 2.2, L * 0.14); g.fillStyle = gc[0]; g.fill(); outline(g, Math.max(1, L * 0.01));
@@ -119,13 +202,17 @@
     }
     g.fillStyle = '#e8dcc0'; for (const sy of [-1, 1]) { g.beginPath(); g.arc(0, sy * h, th * 0.7, 0, 7); g.fill(); outline(g, Math.max(1, L * 0.008)); }
     if (stage === 'stave' || stage === 'bent') return;
-    g.strokeStyle = '#f4ecd8'; g.lineWidth = Math.max(1, L * 0.008); g.beginPath(); g.moveTo(0, -h); g.lineTo(pull, 0); g.lineTo(0, h); g.stroke();
+    // the string: a slack one (a poor stringing) sags and wavers instead of running straight and taut
+    const sl = F ? F.slack : 0, sag = sl * L * 0.07;
+    g.strokeStyle = sl > 0.3 ? '#d8ccb0' : '#f4ecd8'; g.lineWidth = Math.max(1, L * 0.008); g.beginPath(); g.moveTo(0, -h);
+    if (sl > 0.02) { g.quadraticCurveTo(pull + sag, -h * 0.5, pull + sag * 0.4, 0); g.quadraticCurveTo(pull + sag * 1.2, h * 0.5, 0, h); } else { g.lineTo(pull, 0); g.lineTo(0, h); }
+    g.stroke();
     if (o.arrow) { g.strokeStyle = '#7a5230'; g.lineWidth = Math.max(1.5, L * 0.014); g.beginPath(); g.moveTo(pull, 0); g.lineTo(pull + L * 0.62, 0); g.stroke(); g.fillStyle = '#9aa3ad'; g.beginPath(); g.moveTo(pull + L * 0.62, -L * 0.03); g.lineTo(pull + L * 0.7, 0); g.lineTo(pull + L * 0.62, L * 0.03); g.fill(); g.fillStyle = '#e04040'; g.fillRect(pull, -L * 0.025, L * 0.06, L * 0.05); }
   }
   const cache = new Map();
   function icon(w, size = 96, o = {}) {
     if (!w) return '';
-    const key = [w.type, w.mat, w.grip, w.gem, w.paint || '', size, o.stage || '', o.hot ? 1 : 0].join('|');
+    const key = [w.type, w.mat, w.grip, w.gem, w.paint || '', size, o.stage || '', o.hot ? 1 : 0, w.legend || '', w.twin || '', w.id || '', JSON.stringify(o.scores || w.scores || '')].join('|');
     if (cache.has(key)) return cache.get(key);
     const c = document.createElement('canvas'), d = 2; c.width = c.height = size * d;
     const g = c.getContext('2d'); g.scale(d, d);

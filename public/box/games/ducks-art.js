@@ -25,8 +25,9 @@
     if (mode === 'sleep') g.rotate(0.12);
     if (mode !== 'swim' && mode !== 'fly' && mode !== 'sleep') { // legs
       g.strokeStyle = '#f08a24'; g.lineWidth = 2.5; g.lineCap = 'round';
-      const k = mode === 'run' || mode === 'climb' ? Math.sin(t * 14) * 5 : 0;
-      for (const [dx, sw] of [[-4, k], [3, -k]]) { g.beginPath(); g.moveTo(dx, 9); g.lineTo(dx + sw, 18); g.lineTo(dx + sw + 5, 18); g.stroke(); }
+      const k = mode === 'run' || mode === 'climb' ? Math.sin(t * 14) * 5 : 0, c = mode === 'run' ? Math.cos(t * 14) : 0;
+      // running: the foot swinging forward (toward the head) lifts and tucks; the one on the ground stays flat
+      for (const [dx, sw, ph] of [[-4, k, 1], [3, -k, -1]]) { const up = Math.max(0, ph * c) * 4; g.beginPath(); g.moveTo(dx, 9); g.lineTo(dx + sw, 18 - up); g.lineTo(dx + sw + 5 - up * 0.4, 18 - up * 1.3); g.stroke(); }
     }
     if (mode === 'fly' || mode === 'swim') { g.fillStyle = 'rgba(0,0,0,0)'; }
     g.fillStyle = body; g.beginPath(); g.ellipse(0, 0, 18, 12, 0, 0, TAU); g.fill();

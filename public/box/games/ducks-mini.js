@@ -232,7 +232,7 @@
       // feet zone (legs + belly), birds and corn against its body box.
       hurdles: {
         init() {
-          S.surf = Math.round(H * 0.74); S.h = 0; S.vy = 0; S.jumps = 0; S.scroll = 0; S.buf = 0;
+          S.surf = Math.round(H * 0.74); S.h = 0; S.vy = 0; S.jumps = 0; S.scroll = 0; S.buf = 0; S.gait = 0;
           S.ds = 1.7 * U; S.dx = Math.round(W * 0.26);
           S.ss = ART.duckBox(0, 0, S.ds, 'stand', 0, duck.stage).ss;
           S.G = 2600 * U; S.V1 = Math.sqrt(2 * S.G * 150 * U); S.V2 = S.V1 * 0.75; // a 150 px jump, ~0.68 s in the air (clears a hurdle with ~0.2 s to spare)
@@ -242,7 +242,7 @@
         },
         mode() { return S.stun > 0 ? 'stand' : S.h > 0.5 ? 'fly' : 'run'; },
         y() { return S.surf - S.h - 18 * S.ss; },
-        box(el) { return ART.duckBox(S.dx, this.y(), S.ds, this.mode(), el, duck.stage); },
+        box() { return ART.duckBox(S.dx, this.y(), S.ds, this.mode(), S.gait, duck.stage); },
         hurdleRect(it) { const hh = (it.tall ? 62 : 42) * U; return { l: it.x - 15 * U, r: it.x + 15 * U, t: S.surf - hh, b: S.surf + 4 * U }; },
         press() { if (S.jumps < 2) { S.vy = -(S.jumps ? S.V2 : S.V1); S.jumps++; S.buf = 0; BOX.sfx('pop'); } else S.buf = 0.15; }, // a tap just before landing still jumps
         update(dt, el) {
@@ -250,6 +250,9 @@
           if (S.h > 0 || S.vy < 0) { S.vy += S.G * dt; S.h -= S.vy * dt; if (S.h <= 0) { S.h = 0; S.vy = 0; S.jumps = 0; if (S.buf > 0) this.press(); } }
           S.buf = Math.max(0, S.buf - dt);
           S.scroll += spd * dt; S.stun -= dt;
+          // The legs keep pace with the path: a planted foot slides back (±5 units at 14 rad/s of the duck's
+          // clock) exactly as fast as the ground scrolls under it, so the feet don't skate.
+          S.gait += dt * (spd * Math.PI / 2) / (70 * S.ss);
           S.spawn -= dt;
           if (S.spawn <= 0) {
             const lastIt = S.items[S.items.length - 1], room = !lastIt || lastIt.x < W - 170 * U; // never a bird right on top of a hurdle
@@ -314,7 +317,7 @@
               ART.drawIcon(g, 'corn', it.x, cy, 30 * U, el);
             } else if (it.k === 'bird') ART.drawBird(g, it.x, it.y + Math.sin(el * 5 + it.ph) * 3 * U, S.bs * (it.hit ? 0.9 : 1), el + it.ph);
           }
-          drawDuck(g, S.dx, this.y(), S.ds, duck.color, duck.hat, el, this.mode(), false, duck.stage);
+          drawDuck(g, S.dx, this.y(), S.ds, duck.color, duck.hat, this.mode() === 'run' ? S.gait : el, this.mode(), false, duck.stage);
           if (S.stun > 0) ART.drawIcon(g, 'dizzy', S.dx + 6 * U, this.y() - 30 * S.ss, 30 * U, el);
         },
         debug(el) {

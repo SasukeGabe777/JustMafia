@@ -16,7 +16,7 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, k) => a + (b - a) * k;
   const STATION_W = 1000;
-  const STATION_OF = { smelt: 'furnace', pour: 'pour', hammer: 'anvil', quench: 'barrel', grind: 'wheel', carve: 'horse', bend: 'jig', string: 'post', assemble: 'bench', done: 'rack' };
+  const STATION_OF = { smelt: 'furnace', pour: 'pour', hammer: 'anvil', quench: 'barrel', grind: 'wheel', carve: 'horse', bend: 'jig', string: 'post', fit: 'fitter', assemble: 'bench', done: 'rack' };
   const TOOL_OF = { smelt: 'bellows', pour: 'ladle', hammer: 'hammer', quench: 'tongs', grind: 'whetstone', carve: 'drawknife', bend: 'jig', string: 'wax' };
   // The props: 3D models rendered to sprites (tools/forge-art-render; credits in forge-assets/CREDITS.md).
   const SPR = {};
@@ -35,7 +35,7 @@
   let S = null;
   function fresh() {
     return { host: null, cv: null, g: null, api: null, v: null, W: 0, H: 0, sc: 1, viewH: 1000, floor: 800, offX: 0, layKey: '', cam: 0, t: 0, last: 0, raf: 0,
-      run: null, sel: { mat: null, grip: 'leather', gem: '', paint: 'natural' }, step: null, steps: [], kind: 'metal', key: '', pending: false, sp: null, fx: [], teach: false, teachT: 0, stamp: null, partScore: [] };
+      run: null, sel: { mat: null, grip: 'leather', gem: '', paint: 'natural' }, step: null, steps: [], kind: 'metal', key: '', pending: false, sp: null, fx: [], banners: [], flash: null, teach: false, teachT: 0, stamp: null, partScore: [] };
   }
 
   // ---------------- small drawing helpers ----------------
@@ -118,7 +118,49 @@
   }
 
   // ---------------- mould cavities (the shape of each part) ----------------
-  function partPath(g, part, cx, cy, w, h) {
+  // Each weapon has its own mould: the cavity is that weapon's part (a dagger's leaf blade is not a
+  // greatsword's, a spear head is not an axe head). type: the weapon key; unknown types fall back below.
+  function partPath(g, part, cx, cy, w, h, type) {
+    const L = cx - w / 2, R = cx + w / 2, T = cy - h / 2, B = cy + h / 2, X = (k) => L + w * k, Y = (k) => T + h * k;
+    const poly = (pts) => { g.beginPath(); pts.forEach(([a, b], i) => (i ? g.lineTo(X(a), Y(b)) : g.moveTo(X(a), Y(b)))); g.closePath(); };
+    // a rounded rect added to the current path (rr() starts a new one), so pieces of one mould join
+    const rr = (g, x, y, ww, hh, r) => { g.moveTo(x + r, y); g.arcTo(x + ww, y, x + ww, y + hh, r); g.arcTo(x + ww, y + hh, x, y + hh, r); g.arcTo(x, y + hh, x, y, r); g.arcTo(x, y, x + ww, y, r); g.closePath(); };
+    const MOULD = {
+      dagger: { blade() { poly([[0.12, 0.42], [0.3, 0.42], [0.34, 0.3], [0.62, 0.32], [0.86, 0.5], [0.62, 0.68], [0.34, 0.7], [0.3, 0.58], [0.12, 0.58]]); } }, // a leaf blade on a short tang
+      shortsword: {
+        blade() { poly([[0.04, 0.44], [0.2, 0.44], [0.2, 0.3], [0.8, 0.3], [0.96, 0.5], [0.8, 0.7], [0.2, 0.7], [0.2, 0.56], [0.04, 0.56]]); },
+        guard() { g.beginPath(); rr(g, X(0.44), Y(0.08), w * 0.12, h * 0.84, 18); },
+      },
+      longsword: {
+        blade() { poly([[0.02, 0.45], [0.14, 0.45], [0.14, 0.34], [0.86, 0.36], [0.99, 0.5], [0.86, 0.64], [0.14, 0.66], [0.14, 0.55], [0.02, 0.55]]); },
+        guard() { g.beginPath(); g.moveTo(X(0.47), Y(0.0)); g.quadraticCurveTo(X(0.42), Y(0.08), X(0.46), Y(0.2)); g.lineTo(X(0.46), Y(0.8)); g.quadraticCurveTo(X(0.42), Y(0.92), X(0.47), Y(1)); g.lineTo(X(0.53), Y(1)); g.quadraticCurveTo(X(0.58), Y(0.92), X(0.54), Y(0.8)); g.lineTo(X(0.54), Y(0.2)); g.quadraticCurveTo(X(0.58), Y(0.08), X(0.53), Y(0)); g.closePath(); }, // a cross with flared tips
+        pommel() { g.beginPath(); g.arc(cx, cy, h * 0.38, 0, 7); g.moveTo(cx + h * 0.16, cy); g.arc(cx, cy, h * 0.16, 0, 7, true); }, // a wheel
+      },
+      greatsword: {
+        blade() { poly([[0.0, 0.42], [0.1, 0.42], [0.1, 0.24], [0.2, 0.3], [0.88, 0.28], [1.0, 0.5], [0.88, 0.72], [0.2, 0.7], [0.1, 0.76], [0.1, 0.58], [0.0, 0.58]]); }, // wide, with a ricasso and lugs
+        guard() { poly([[0.46, 0.0], [0.54, 0.0], [0.56, 0.12], [0.55, 0.88], [0.56, 1], [0.44, 1], [0.45, 0.88], [0.44, 0.12]]); },
+        pommel() { const r = h * 0.42; g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8; g[i ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * r, cy + Math.sin(a) * r); } g.closePath(); }, // faceted
+      },
+      axe: {
+        head() { g.beginPath(); g.moveTo(X(0.3), Y(0.38)); g.lineTo(X(0.52), Y(0.34)); g.quadraticCurveTo(X(0.6), Y(0.3), X(0.66), Y(0.02)); g.quadraticCurveTo(X(0.82), Y(0.5), X(0.66), Y(0.98)); g.quadraticCurveTo(X(0.6), Y(0.7), X(0.52), Y(0.66)); g.lineTo(X(0.3), Y(0.62)); g.closePath(); g.moveTo(X(0.4) + h * 0.07, cy); g.arc(X(0.4), cy, h * 0.07, 0, 7, true); }, // a bearded crescent with the eye
+        haft() { g.beginPath(); g.moveTo(X(0.03), Y(0.4)); g.quadraticCurveTo(X(0.5), Y(0.34), X(0.97), Y(0.36)); g.lineTo(X(0.97), Y(0.64)); g.quadraticCurveTo(X(0.5), Y(0.66), X(0.03), Y(0.6)); g.closePath(); },
+      },
+      spear: {
+        head() { g.beginPath(); g.moveTo(X(0.1), Y(0.42)); g.lineTo(X(0.36), Y(0.4)); g.quadraticCurveTo(X(0.58), Y(0.06), X(0.94), Y(0.5)); g.quadraticCurveTo(X(0.58), Y(0.94), X(0.36), Y(0.6)); g.lineTo(X(0.1), Y(0.58)); g.closePath(); }, // a leaf head on its socket
+        shaft() { g.beginPath(); rr(g, X(0.0), Y(0.42), w, h * 0.16, 12); },
+      },
+      mace: {
+        head() { const r1 = h * 0.47, r0 = h * 0.2; g.beginPath(); for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, r = i % 2 ? r0 : r1; g[i ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * r, cy + Math.sin(a) * r); } g.closePath(); }, // six flanges
+        handle() { g.beginPath(); rr(g, X(0.08), Y(0.4), w * 0.84, h * 0.2, 10); for (let i = 1; i < 6; i++) rr(g, X(0.08 + i * 0.13), Y(0.33), w * 0.035, h * 0.34, 6); }, // ribbed
+      },
+      warhammer: {
+        head() { g.beginPath(); rr(g, X(0.3), Y(0.08), w * 0.4, h * 0.84, 10); rr(g, X(0.2), Y(0.2), w * 0.12, h * 0.6, 8); }, // the block and its striking face
+        spike() { g.beginPath(); g.moveTo(X(0.22), Y(0.3)); g.quadraticCurveTo(X(0.6), Y(0.2), X(0.9), Y(0.78)); g.quadraticCurveTo(X(0.55), Y(0.52), X(0.22), Y(0.7)); g.closePath(); }, // the curved beak
+        handle() { g.beginPath(); rr(g, X(0.02), Y(0.4), w * 0.96, h * 0.2, 10); rr(g, X(0.02), Y(0.34), w * 0.2, h * 0.32, 10); }, // with a leather-wrapped grip
+      },
+    };
+    const own = MOULD[type] && MOULD[type][part];
+    if (own) { own(); return; }
     g.beginPath();
     if (part === 'blade') { g.moveTo(cx - w / 2, cy - h * 0.28); g.lineTo(cx + w * 0.34, cy - h * 0.28); g.lineTo(cx + w / 2, cy); g.lineTo(cx + w * 0.34, cy + h * 0.28); g.lineTo(cx - w / 2, cy + h * 0.28); g.closePath(); }
     else if (part === 'guard') { rr(g, cx - w * 0.12, cy - h / 2, w * 0.24, h, 14); }
@@ -153,6 +195,8 @@
       text(g, locked ? '🔒 Order 3' : m.cost ? '🪙 ' + m.cost : 'FREE', cx, by - 46, 28, locked ? '#6a5a4a' : m.cost ? '#8a5a08' : '#2f7a3a', { weight: 800 });
       if (on) { g.lineWidth = 10; g.strokeStyle = '#ffd23f'; rr(g, cx - 140, by - 300, 280, 312, 18); g.stroke(); }
       g.restore();
+      // the material a fair squad brings to this wave: anything weaker makes the fight harder
+      if (!locked && v.fair && k === v.fair[kind === 'bow' ? 'wood' : 'ore']) { g.fillStyle = '#2f7a3a'; rr(g, cx - 92, by - 330, 184, 48, 24); g.fill(); ink(g, 4); text(g, '⚔️ Fair fight', cx, by - 306, 26, '#eaffea', { weight: 800 }); }
       S.hits.push({ x: cx - 150, y: by - 310, w: 300, h: 330, fn: () => pickMat(k, m) });
     });
   }
@@ -167,7 +211,7 @@
   // 🔥 Smelt: the furnace, a thermometer and the bellows lever.
   ST.furnace = {
     teach: { say: 'First, tap a crate of ore. Then grab the bellows lever and pump it UP and DOWN. Keep the needle inside the glowing band!', hand(t) { if (!S.v.me.cur.mat && !S.run) return [180, S.floor - 1060 + Math.sin(t * 6) * 8, Math.sin(t * 6) > 0.6]; const k = (Math.sin(t * 3) + 1) / 2; return [910, S.floor - 520 + k * 230, true]; } },
-    init(r) { r.heat = 0.25; r.band = 0.55; r.inBand = 0; r.total = 0; r.half = 0.1 * S.v.zone * (S.v.me.cur.learn ? 1.3 : 1) * (1 + 0.2 * tool()); r.ph = Math.random() * 6; r.lever = 0; r.started = 0; },
+    init(r) { r.heat = 0.25; r.band = 0.55; r.inBand = 0; r.total = 0; r.half = 0.095 * S.v.zone * (S.v.me.cur.learn ? 1.3 : 1) * (1 + 0.2 * tool()); r.ph = Math.random() * 6; r.lever = 0; r.started = 0; },
     draw(g, ox) {
       const F = S.floor, r = S.run && S.run.step === 'smelt' ? S.run : null, mat = S.v.me.cur.mat || S.sel.mat;
       const heat = r ? r.heat : 0.3, fc = FLAME[mat] || FLAME.copper;
@@ -196,29 +240,35 @@
       g.strokeStyle = '#7a5230'; g.lineWidth = 20; g.stroke(); g.lineCap = 'butt';
       g.fillStyle = '#3a3e44'; g.beginPath(); g.arc(lx, ly, 50, 0, 7); g.fill(); ink(g, 6); g.fillStyle = '#c0283c'; g.beginPath(); g.arc(lx, ly, 28, 0, 7); g.fill();
       if (!r && S.v.me.cur.mat) { const p = 0.5 + 0.5 * Math.sin(S.t * 5); g.strokeStyle = `rgba(255,220,90,${p})`; g.lineWidth = 8; g.beginPath(); g.arc(lx, ly, 70 + p * 12, 0, 7); g.stroke(); }
-      S.hint = !S.v.me.cur.mat && !r ? 'Tap a crate to pick your ore' : !r ? 'Grab the lever and pump!' : 'Keep the needle in the green band';
+      S.hint = !S.v.me.cur.mat && !r ? 'Tap a crate to pick your ore' : !r ? 'Grab the lever and pump!' : r.heat > r.band + r.half ? 'Too hot: stop pumping, let it cool' : r.heat < r.band - r.half ? 'Pump more!' : 'Keep the needle in the green band';
       if (r) { S.meter(r.total ? r.inBand / r.total : 1); }
     },
     down(x, y) { if (!S.run && S.v.me.cur.mat && !S.pending) begin({}); if (S.run) { S.run.drag = y; } },
     move(x, y) {
       const r = S.run; if (!r || r.drag == null) return;
       const F = S.floor, nl = clamp((y - (F - 520)) / 230, 0, 1), d = nl - r.lever;
-      if (d > 0) { r.heat = clamp(r.heat + d * 0.32, 0, 1); if (!r.started) r.started = S.t; if (d > 0.08) S.api.haptic('tap'); }
+      if (d > 0) { r.heat = clamp(r.heat + d * 0.2, 0, 1); if (!r.started) r.started = S.t; if (d > 0.08) S.api.haptic('tap'); }
       r.lever = nl;
     },
     up() { if (S.run) S.run.drag = null; },
     tick(r, dt) {
       if (r.drag == null) r.lever = Math.max(0, r.lever - dt * 3);
-      r.band = 0.55 + Math.sin(S.t * 0.8 + r.ph) * 0.18;
-      r.heat = clamp(r.heat - dt * 0.16, 0, 1);
-      if (r.started) { r.total += dt; if (Math.abs(r.heat - r.band) <= r.half) r.inBand += dt; if (S.t - r.started >= 7) finish(Math.round(100 * r.inBand / Math.max(0.01, r.total))); }
+      // the band drifts slowly; the fire cools by itself, and faster the hotter it is, so stop pumping to
+      // bring it down (an overshoot can always be fixed)
+      r.band = 0.52 + Math.sin(S.t * 0.45 + r.ph) * 0.16 + Math.sin(S.t * 1.1 + r.ph * 2) * 0.025;
+      r.heat = clamp(r.heat - dt * (0.1 + 0.3 * r.heat), 0, 1);
+      if (r.started) { r.total += dt; const off = Math.abs(r.heat - r.band); r.inBand += dt * (off <= r.half ? 1 : Math.max(0, 1 - (off - r.half) / 0.1)); if (S.t - r.started >= 7) finish(Math.round(100 * r.inBand / Math.max(0.01, r.total))); }
     },
   };
 
-  // 🫗 Pour: a chain over a pulley tips the crucible; the mould is cut in the shape of the part.
+  // 🫗 Pour: a chain over a pulley tips the crucible; the mould is cut in the shape of the part. The skill is a
+  // SMOOTH pour: the metal's flow follows the chain with a lag, and must stay in the green band of the FLOW
+  // gauge (the band drifts) until the mould is full. Too hard splashes; stopping half-way leaves a cold shut.
+  const POUR_FILL = 0.24, FLOW_X = 30, FLOW_W = 64, FLOW_TOP = -1230, FLOW_H = 760;
   ST.pour = {
-    teach: { say: 'Grab the chain handle and PULL IT DOWN to tip the crucible. Watch the metal fill the mould, and let go right on the green line!', hand(t) { const k = clamp(Math.sin(t * 1.2) * 1.2, 0, 1); return [720, S.floor - 900 + k * 320, true]; } },
-    init(r) { const W = curW(); r.part = W.parts[(S.v.me.cur.pours || 0)] || W.parts[0]; r.vol = 0; r.line = 0.62 + Math.random() * 0.22; r.pull = 0; r.poured = false; r.relAt = 0; r.rate = 0.34 * (1 - 0.12 * tool()) / Math.sqrt(S.v.zone) * (S.v.me.cur.learn ? 0.8 : 1); },
+    teach: { say: 'Pull the chain ring DOWN to tip the crucible. Keep the FLOW needle (left wall) inside the green band, smoothly, until the mould is full. Don’t stop half-way!', hand(t) { const k = clamp(Math.sin(t * 1.2) * 1.2, 0, 1); return [720, S.floor - 900 + k * 320, true]; } },
+    init(r) { const W = curW(); r.part = W.parts[(S.v.me.cur.pours || 0)] || W.parts[0]; r.vol = 0; r.pull = 0; r.flow = 0; r.poured = false; r.ph = Math.random() * 6; r.q = 0; r.qt = 0; r.stops = 0; r.gap = 0; r.splash = 0;
+      r.half = 0.11 * Math.sqrt(S.v.zone) * (1 + 0.15 * tool()) * (S.v.me.cur.learn ? 1.3 : 1); r.lag = 2.6 + tool() * 0.5; },
     draw(g, ox) {
       const F = S.floor, r = S.run && S.run.step === 'pour' ? S.run : null, mat = S.v.me.cur.mat || 'copper', W = curW();
       const part = r ? r.part : W.parts[(S.v.me.cur.pours || 0)] || W.parts[0];
@@ -246,39 +296,76 @@
       g.fillStyle = '#6a4a30'; rr(g, mx - 24, my - 24, mw + 48, mh + 48, 14); g.fill(); ink(g, 6);
       const sand = g.createLinearGradient(0, my, 0, my + mh); sand.addColorStop(0, '#dcc49a'); sand.addColorStop(1, '#b89a6a'); g.fillStyle = sand; g.fillRect(mx, my, mw, mh);
       const ccx = mx + mw / 2, ccy = my + mh / 2;
-      g.save(); partPath(g, part, ccx, ccy, 600, 200); g.fillStyle = '#3a2a1a'; g.fill(); g.clip();
+      g.save(); partPath(g, part, ccx, ccy, 600, 200, W.key); g.fillStyle = '#3a2a1a'; g.fill(); g.clip();
       const fill = r ? Math.min(1.15, r.vol) : 0, top = ccy + 100 - 200 * Math.min(1, fill);
       const gr = g.createLinearGradient(0, top, 0, ccy + 100); gr.addColorStop(0, '#fff6c0'); gr.addColorStop(0.25, MOLTEN[mat] || '#ffb070'); gr.addColorStop(1, '#c2410f');
       g.fillStyle = gr; g.fillRect(mx, top, mw, ccy + 100 - top + 4);
-      g.restore(); partPath(g, part, ccx, ccy, 600, 200); ink(g, 6);
-      // the fill line
-      const lineY = ccy + 100 - 200 * (r ? r.line : 0.75);
-      g.setLineDash([24, 16]); g.strokeStyle = '#7dff8a'; g.lineWidth = 8; g.beginPath(); g.moveTo(mx - 10, lineY); g.lineTo(mx + mw + 10, lineY); g.stroke(); g.setLineDash([]);
-      // the stream
+      g.restore(); partPath(g, part, ccx, ccy, 600, 200, W.key); ink(g, 6);
+      // the mould's name, stamped into the sand: every weapon has its own
+      text(g, `${W.name.toUpperCase()} · ${part.toUpperCase()}`, ccx, my + mh + 4, 26, 'rgba(70,45,20,0.75)', { weight: 800 });
+      // how full the mould is
+      if (r && r.poured) text(g, `${Math.min(100, Math.round(r.vol * 100))}% full`, ccx, my - 50, 40, '#fff3d6', { stroke: true, font: "'Lilita One', sans-serif", weight: 400 });
+      // the FLOW gauge on the left wall: the green band drifts; the needle is how fast the metal runs
+      { const gx = ox + FLOW_X, gt = F + FLOW_TOP, band = r ? pourBand(r) : 0.55, half = r ? r.half : 0.11;
+        FA().props.pegboard(g, gx - 16, gt - 70, FLOW_W + 32, FLOW_H + 100);
+        text(g, 'FLOW', gx + FLOW_W / 2, gt - 36, 30, '#fff3d6', { weight: 800 });
+        g.fillStyle = '#1e2a36'; g.fillRect(gx, gt, FLOW_W, FLOW_H);
+        const yOf = (v) => gt + FLOW_H * (1 - v);
+        g.fillStyle = 'rgba(255,90,70,0.35)'; g.fillRect(gx, gt, FLOW_W, yOf(band + half) - gt);
+        g.fillStyle = 'rgba(125,255,138,0.45)'; g.fillRect(gx, yOf(band + half), FLOW_W, FLOW_H * half * 2);
+        g.strokeStyle = '#7dff8a'; g.lineWidth = 6; g.strokeRect(gx - 4, yOf(band + half), FLOW_W + 8, FLOW_H * half * 2);
+        g.strokeStyle = '#1a0e08'; g.lineWidth = 6; g.strokeRect(gx, gt, FLOW_W, FLOW_H);
+        if (r) { const ny = yOf(clamp(r.flow, 0, 1)), ok = Math.abs(r.flow - band) <= half; g.fillStyle = ok ? '#7dff8a' : '#ffffff'; g.beginPath(); g.moveTo(gx + FLOW_W + 6, ny); g.lineTo(gx + FLOW_W + 40, ny - 20); g.lineTo(gx + FLOW_W + 40, ny + 20); g.closePath(); g.fill(); ink(g, 4); g.fillRect(gx, ny - 4, FLOW_W, 8); } }
+      // the pour cup (sprue): a funnel cut into the mould's top, right under the crucible's lip, with a
+      // channel down into the cavity
+      const cupX = cx - 140, cupY = my - 24;
+      g.fillStyle = '#6a4a30'; g.beginPath(); g.moveTo(cupX - 58, cupY - 60); g.lineTo(cupX + 58, cupY - 60); g.lineTo(cupX + 22, cupY + 4); g.lineTo(cupX - 22, cupY + 4); g.closePath(); g.fill(); ink(g, 6);
+      g.fillStyle = '#2a1c10'; g.beginPath(); g.ellipse(cupX, cupY - 60, 52, 12, 0, 0, 7); g.fill();
+      g.fillStyle = '#3a2a1a'; g.fillRect(cupX - 14, cupY, 28, 24 + mh * 0.2); // the channel
+      // the stream: it leaves the crucible's lip (the rim's low edge as it tips) and falls into the cup
       if (r && r.flow > 0.01) {
-        const lipX = cx + Math.cos(Math.PI - tilt) * -170 * -1, lipY = cy - 120 + Math.sin(tilt) * 160;
-        const sx = cx - 160 * Math.cos(tilt) + 0, sy = cy - 100 + 160 * Math.sin(tilt);
-        void lipX; void lipY;
-        g.strokeStyle = MOLTEN[mat] || '#ffb070'; g.lineWidth = 10 + r.flow * 30 + Math.sin(S.t * 40) * 3; g.lineCap = 'round';
-        g.beginPath(); g.moveTo(sx, sy); g.quadraticCurveTo(sx - 30, (sy + top) / 2, ccx - 120, Math.max(top, my)); g.stroke(); g.lineCap = 'butt';
-        if (Math.random() < 0.5) S.sp.spawn(ccx - 120, Math.max(top, my), 2, 0.5);
+        const c = Math.cos(tilt), s = Math.sin(tilt), lx = -100, ly = -118;
+        const sx = cx + lx * c + ly * s, sy = cy - lx * s + ly * c, ex = cupX, ey = cupY - 56;
+        const col = MOLTEN[mat] || '#ffb070', wob = Math.sin(S.t * 40) * 2;
+        g.save(); g.lineCap = 'round';
+        g.strokeStyle = col; g.lineWidth = 8 + r.flow * 26 + wob;
+        g.beginPath(); g.moveTo(sx, sy); g.bezierCurveTo(sx - 30, sy + 20, ex, sy + (ey - sy) * 0.3, ex, ey); g.stroke();
+        g.strokeStyle = 'rgba(255,250,210,0.85)'; g.lineWidth = Math.max(3, (8 + r.flow * 26) * 0.3); g.stroke();
+        g.globalCompositeOperation = 'lighter'; const sg = g.createRadialGradient(ex, ey, 0, ex, ey, 90); sg.addColorStop(0, 'rgba(255,170,60,0.55)'); sg.addColorStop(1, 'rgba(255,100,0,0)'); g.fillStyle = sg; g.fillRect(ex - 90, ey - 90, 180, 180);
+        g.restore();
+        g.fillStyle = col; g.beginPath(); g.ellipse(cupX, cupY - 60, 48, 10, 0, 0, 7); g.fill(); // the cup brims with metal
+        g.fillStyle = col; g.fillRect(cupX - 10, cupY, 20, 24 + mh * 0.2);
+        if (Math.random() < 0.5) S.sp.spawn(ex, ey, 2, 0.5);
       }
-      if (r && r.vol > 1) { g.fillStyle = MOLTEN[mat]; g.beginPath(); g.ellipse(mx + mw + 30, my + mh + 10, 60 + (r.vol - 1) * 300, 18, 0, 0, 7); g.fill(); }
+      if (r && r.splash > 0.05) { g.fillStyle = MOLTEN[mat] || '#ffb070'; g.beginPath(); g.ellipse(mx + mw + 30, my + mh + 10, 40 + Math.min(1, r.splash) * 120, 16, 0, 0, 7); g.fill(); } // splashed metal on the table
       const ofText = W.parts.length > 1 ? `Mould ${((r && r.n) || (S.v.me.cur.pours || 0)) + 1}/${W.parts.length}, the ${part}` : `The ${part}`;
-      S.hint = !r ? `${ofText}: pull the ring` : r.poured && !r.relAt ? 'Let go on the green line!' : 'Pull down to pour';
-      if (r) { const err = Math.abs(Math.min(1, r.vol) - r.line); S.meter(r.poured ? (r.vol > 1 ? 0.2 : 1 - err * 3) : 1); }
+      S.hint = !r ? `${ofText}: pull the ring` : !r.poured ? 'Pull down to pour' : r.flow > pourBand(r) + r.half ? 'Too fast: ease off!' : r.flow < pourBand(r) - r.half ? (r.flow < 0.05 ? 'Don’t stop: keep it flowing!' : 'Faster!') : 'Smooth… keep it in the green';
+      if (r) S.meter(r.qt ? r.q / r.qt - r.stops * 0.12 : 1);
     },
     down(x, y) { const hy = S.floor - 900 + (S.run ? S.run.pull : 0) * 320; if (Math.hypot(x - (S.ox + 720), y - hy) > 170) return; if (!S.run && !S.pending) begin({}); if (S.run) S.run.drag = y - S.run.pull * 320; },
     move(x, y) { const r = S.run; if (!r || r.drag == null || r.relAt) return; r.pull = clamp((y - r.drag) / 320, 0, 1); },
-    up() { const r = S.run; if (r) { r.drag = null; if (r.poured && !r.relAt) r.relAt = S.t; } },
+    up() { const r = S.run; if (r) r.drag = null; },
     tick(r, dt) {
       if (r.drag == null) r.pull = Math.max(0, r.pull - dt * 2.5);
-      r.flow = Math.max(0, r.pull - 0.18) * 1.2;
-      if (r.flow > 0) { r.vol += Math.min(1, r.flow) * r.rate * dt; r.poured = true; if (Math.random() < 0.2) S.api.haptic('tap'); }
-      if (r.relAt && r.flow <= 0.01 && S.t - r.relAt > 0.7) { const err = Math.abs(Math.min(1, r.vol) - r.line); finish(Math.round(r.vol > 1.0 ? Math.max(0, 30 - (r.vol - 1) * 200) : Math.max(0, 100 - err * 420))); }
-      if (S.t - r.at > 20 && !r.relAt) finish(r.poured ? 30 : 0);
+      // the metal catches up with the tilt (a lag), so jerky pulls overshoot and stall
+      const want = clamp((r.pull - 0.15) * 1.25, 0, 1); r.flow += (want - r.flow) * Math.min(1, dt * r.lag);
+      if (r.flow > 0.02) { r.vol += r.flow * POUR_FILL * dt; r.poured = true; if (Math.random() < 0.15) S.api.haptic('tap'); }
+      if (r.poured) {
+        const band = pourBand(r), off = Math.abs(r.flow - band);
+        r.q += (off <= r.half ? 1 : Math.max(0, 1 - (off - r.half) / 0.18)) * dt; r.qt += dt;
+        if (r.flow < 0.05) { r.gap += dt; if (r.gap > 0.45 && !r.gapped) { r.stops++; r.gapped = true; S.fx.push({ txt: 'COLD SHUT!', x: S.ox + 500, y: S.floor - 520, t: S.t, c: '#9ad0ff' }); S.api.haptic('error'); } }
+        else { r.gap = 0; r.gapped = false; }
+        if (r.flow > band + r.half + 0.12) { r.splash += dt; if (Math.random() < 0.3) S.sp.spawn(S.ox + 360, S.floor - 420, 3, 0.8); }
+      }
+      if (r.vol >= 1) { // full: the score is how smooth it was
+        const smooth = r.qt ? r.q / r.qt : 0;
+        finish(Math.round(clamp(smooth * 100 - r.stops * 12 - Math.min(20, r.splash * 10), 0, 100)));
+      }
+      if (S.t - r.at > 26) finish(r.poured ? Math.round(clamp((r.qt ? r.q / r.qt : 0) * 100 * r.vol - 20, 0, 60)) : 0);
     },
   };
+  // where the green band sits now: it drifts, slowly, so the pour can't be set and forgotten
+  const pourBand = (r) => 0.52 + 0.14 * Math.sin((S.t - r.at) * 0.8 + r.ph) + 0.05 * Math.sin((S.t - r.at) * 2.1 + r.ph * 2);
   function chain(g, x1, y1, x2, y2, col) {
     const n = Math.max(3, Math.floor(Math.hypot(x2 - x1, y2 - y1) / 34));
     for (let i = 0; i < n; i++) { const k = i / n, x = lerp(x1, x2, k), y = lerp(y1, y2, k); g.strokeStyle = col; g.lineWidth = 8; g.beginPath(); g.ellipse(x, y, i % 2 ? 8 : 14, i % 2 ? 18 : 12, 0, 0, 7); g.stroke(); }
@@ -289,7 +376,7 @@
   ST.anvil = {
     teach: { say: 'Tap the glowing spot on the blade JUST as the shrinking ring reaches it. Every good strike shapes the metal!', hand(t) { const k = (t % 1.6) / 1.6; return [520, ANVIL_Y() + 70, k > 0.62 && k < 0.75]; } },
     init(r) {
-      const n = 5 + Math.min(5, S.v.tier || 0); r.spots = []; r.i = 0; r.scores = []; r.next = 0.8; r.win = 0.17 * S.v.zone * (1 + 0.25 * tool()) * (S.v.me.cur.learn ? 1.3 : 1); r.dur = (1.15 - Math.min(0.35, (S.v.tier || 0) * 0.05)) * (S.v.me.cur.learn ? 1.25 : 1); r.swing = 0; r.sx = 0; r.sy = 0;
+      const n = 5 + Math.min(5, S.v.tier || 0); r.spots = []; r.i = 0; r.scores = []; r.next = 0.8; r.win = 0.14 * S.v.zone * (1 + 0.25 * tool()) * (S.v.me.cur.learn ? 1.3 : 1); r.dur = (1.02 - Math.min(0.32, (S.v.tier || 0) * 0.05)) * (S.v.me.cur.learn ? 1.25 : 1); r.swing = 0; r.sx = 0; r.sy = 0;
       for (let k = 0; k < n; k++) r.spots.push({ x: 240 + Math.random() * 520, y: -30 + Math.random() * 60, at: null });
     },
     draw(g, ox) {
@@ -299,7 +386,7 @@
       spr(g, 'anvil', ox + 500, F - 236, 290);
       const by = ANVIL_Y(), done = r ? r.i / r.spots.length : 0;
       g.save(); g.globalCompositeOperation = 'lighter'; const hg = g.createRadialGradient(ox + 500, by, 0, ox + 500, by, 420); hg.addColorStop(0, `rgba(255,150,50,${0.35 - done * 0.15})`); hg.addColorStop(1, 'rgba(255,90,0,0)'); g.fillStyle = hg; g.fillRect(ox, by - 420, STATION_W, 840); g.restore();
-      FA().weapon(g, { type: curW().key, mat, grip: 'leather' }, ox + 130, by, 740, 0, { hot: 0.85 - done * 0.3, stage: done < 0.5 ? 'cast' : null });
+      FA().weapon(g, { type: curW().key, mat, grip: 'leather' }, ox + 130, by, 740, 0, { hot: 0.85 - done * 0.3, stage: done < 0.5 ? 'cast' : null, scores: workScores() });
       S.hint = !r ? 'Tap the hot blade to start' : 'Tap as the ring reaches the spot';
       if (r) {
         const cur = r.spots[r.i];
@@ -340,59 +427,123 @@
     },
   };
 
-  // 🌊 Quench: hold the blade in the tongs; drag it down into the barrel at the right glow.
+  // 🌊 Quench: tap to dip the hot blade into the tub, let it soak, tap again to pull it out. The soak gauge
+  // fills while it is under: pull inside the green band. Too soon and it stays soft; too long and it goes
+  // brittle. The gauge speeds up and slows down a little, so watch it rather than count.
   const GLOW = [[255, 255, 235], [255, 236, 120], [255, 160, 40], [214, 50, 30], [130, 30, 20], [70, 60, 60]];
   const glowAt = (k) => { k = clamp(k, 0, 0.9999) * (GLOW.length - 1); const i = Math.floor(k), f = k - i, a = GLOW[i], b = GLOW[i + 1]; return `rgb(${a.map((v, j) => Math.round(v + (b[j] - v) * f)).join(',')})`; };
-  const QUENCH_REST = () => S.floor - 850; // where the tongs hold the blade before you plunge it
+  const QUENCH_REST = () => S.floor - 850; // where the tongs hold the blade above the tub
+  const QUENCH_HEAT = 1.2; // seconds to pull it from the fire first
+  const soakFill = (r) => { if (r.in == null) return 0; const s = (r.out != null ? r.out : S.t) - r.in; return s / r.span + 0.035 * Math.sin(s * 3.1 + r.ph); };
   ST.barrel = {
-    teach: { say: 'The blade is cooling in your tongs. When its glow matches the colour marked on the barrel, DRAG it down into the water!', hand(t) { const k = clamp((t % 3) - 1.6, 0, 1); return [500, QUENCH_REST() + k * 450, k > 0]; } },
-    init(r) { r.target = 0.48 + (Math.random() - 0.5) * 0.2; r.cool = 5.0 * (1 + 0.25 * tool()) * Math.sqrt(S.v.zone) * (S.v.me.cur.learn ? 1.3 : 1); r.k = 0; r.y = 0; r.plunged = null; r.half = 0.095 * S.v.zone * (S.v.me.cur.learn ? 1.3 : 1); },
+    teach: { say: 'TAP to dip the hot blade into the water. Watch the SOAK gauge fill, and TAP again to pull it out inside the green band!', hand(t) { const k = t % 3.2; return [500, S.floor - 420, (k > 0.4 && k < 0.6) || (k > 2.2 && k < 2.4)]; } },
+    init(r) {
+      const learn = S.v.me.cur.learn ? 1.3 : 1;
+      r.span = 2.6 + Math.random() * 1.4; // seconds to fill the gauge
+      r.target = 0.55 + (Math.random() - 0.5) * 0.24;
+      r.half = 0.06 * (1 + 0.25 * tool()) * Math.sqrt(S.v.zone) * learn;
+      r.ph = Math.random() * 6; r.in = null; r.out = null; r.y = QUENCH_REST();
+    },
     draw(g, ox) {
-      const F = S.floor, r = S.run && S.run.step === 'quench' ? S.run : null, mat = S.v.me.cur.mat || 'iron';
-      // the colour chart painted on the wall
+      const F = S.floor, r = S.run && S.run.step === 'quench' ? S.run : null;
+      // the soak gauge on the wall
       const sx = ox + 100, sw = 800, sy = F - 1250;
       FA().props.pegboard(g, sx - 30, sy - 40, sw + 60, 150);
-      for (let i = 0; i < 60; i++) { g.fillStyle = glowAt(i / 60); g.fillRect(sx + sw * i / 60, sy, sw / 60 + 1, 70); }
+      g.fillStyle = '#1e2a36'; g.fillRect(sx, sy, sw, 70);
+      const fill = r ? clamp(soakFill(r), 0, 1) : 0;
+      if (r) {
+        g.fillStyle = 'rgba(125,255,138,0.35)'; g.fillRect(sx + sw * (r.target - r.half), sy, sw * r.half * 2, 70);
+        const gr = g.createLinearGradient(sx, 0, sx + sw, 0); gr.addColorStop(0, '#4aa0ff'); gr.addColorStop(r.target, '#7dff8a'); gr.addColorStop(1, '#ff5a4a');
+        g.fillStyle = gr; g.fillRect(sx, sy + 18, sw * fill, 34);
+        g.strokeStyle = '#7dff8a'; g.lineWidth = 10; g.strokeRect(sx + sw * (r.target - r.half), sy - 14, sw * r.half * 2, 98);
+        const px = sx + sw * fill; g.fillStyle = '#fff'; g.beginPath(); g.moveTo(px, sy + 80); g.lineTo(px - 20, sy + 120); g.lineTo(px + 20, sy + 120); g.closePath(); g.fill(); ink(g, 4);
+      }
       g.strokeStyle = '#1a0e08'; g.lineWidth = 6; g.strokeRect(sx, sy, sw, 70);
-      if (r) { g.strokeStyle = '#7dff8a'; g.lineWidth = 10; g.strokeRect(sx + sw * (r.target - r.half), sy - 14, sw * r.half * 2, 98); const px = sx + sw * clamp(r.k, 0, 1); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(px, sy + 80); g.lineTo(px - 20, sy + 120); g.lineTo(px + 20, sy + 120); g.closePath(); g.fill(); ink(g, 4); }
-      S.hint = r && S.t - r.at < 2.1 ? 'Pulling it from the fire…' : r ? 'At the green glow, drag it in!' : 'Touch the tongs to begin';
-      // the quench tub; the blade, point down, held in the tongs above it
-      const top = F - 300;
-      const yy = r ? (r.plunged != null ? Math.min(top + 120, r.y + (S.t - r.plunged) * 900) : r.y) : QUENCH_REST();
-      const col = glowAt(r ? r.k : 0);
-      const tub = () => FA().props.tub(g, ox + 500, F, 560, 290, S.t);
-      tub();
-      g.save(); g.beginPath(); g.rect(ox, 0, STATION_W, top + 4); g.clip(); // what has gone into the water is hidden
+      text(g, 'SOFT', sx + 60, sy + 150, 34, '#9ad0ff'); text(g, 'BRITTLE', sx + sw - 90, sy + 150, 34, '#ff9a8a');
+      S.hint = !r ? 'Touch the tub to begin' : S.t - r.at < QUENCH_HEAT ? 'Pulling it from the fire…' : r.in == null ? 'TAP to dip it in!' : r.out == null ? 'Soaking… TAP to pull it out in the green!' : '';
+      // the tub; the blade, point down, in the tongs
+      const top = F - 300, dipY = top + 130;
+      if (r && r.in != null && r.out == null) r.y = Math.min(dipY, r.y + (dipY - QUENCH_REST()) * 0.25); // plunge
+      else if (r && r.out != null) r.y = Math.max(QUENCH_REST(), r.y - (dipY - QUENCH_REST()) * 0.3); // whip it out
+      const yy = r ? r.y : QUENCH_REST();
+      const heat = !r ? 0 : r.in == null ? 0.25 : 0.25 + 0.75 * Math.min(1, (((r.out != null ? r.out : S.t) - r.in) / (r.span * 0.7)));
+      const col = glowAt(heat);
+      FA().props.tub(g, ox + 500, F, 560, 290, S.t);
+      g.save(); g.beginPath(); g.rect(ox, 0, STATION_W, top + 4); g.clip(); // what is under the water is hidden
       g.save(); g.translate(ox + 500, yy);
-      g.shadowColor = col; g.shadowBlur = r ? 60 * (1 - r.k) : 0; g.fillStyle = col;
+      g.shadowColor = col; g.shadowBlur = r ? 60 * (1 - heat) : 0; g.fillStyle = col;
       g.beginPath(); g.moveTo(-40, -40); g.lineTo(40, -40); g.lineTo(40, 250); g.lineTo(0, 320); g.lineTo(-40, 250); g.closePath(); g.fill(); g.shadowBlur = 0; ink(g, 6);
       g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(-26, -20, 10, 260);
       spr(g, 'tongs', 0, -10, 300);
       g.restore(); g.restore();
-      if (r && r.plunged != null) for (let i = 0; i < 3; i++) S.fx.push({ steam: true, x: ox + 330 + Math.random() * 340, y: top, t: S.t });
-      void mat;
-      if (r && r.plunged != null) { const off = Math.abs(r.k - r.target); S.meter(1 - Math.max(0, off - r.half * 0.35) * 3.8); }
+      // steam boils hard at first and dies down as it soaks
+      if (r && r.in != null && r.out == null) { const n = Math.max(0, 3 - (S.t - r.in) / r.span * 3); if (Math.random() < n / 3) S.fx.push({ steam: true, x: ox + 330 + Math.random() * 340, y: top, t: S.t }); }
+      if (r && r.in != null) { const off = Math.abs(fill - r.target); S.meter(r.out == null ? (fill < r.target - r.half ? 0.5 + fill : 1 - Math.max(0, off - r.half) * 4) : 1 - Math.max(0, off - r.half) * 4); }
     },
-    down(x, y) { if (!S.run && !S.pending) { begin({}); } if (S.run) S.run.drag = y - S.run.y; },
-    move(x, y) { const r = S.run; if (!r || r.drag == null || r.plunged != null) return; r.y = clamp(y - r.drag, S.floor - 1000, S.floor - 300); if (r.y >= S.floor - 520 && S.t - r.at >= 2.1) { r.plunged = S.t; S.api.haptic('select'); } },
-    up() { if (S.run) S.run.drag = null; },
-    tick(r, dt) {
-      if (!r.y) r.y = QUENCH_REST();
-      if (r.plunged == null) { r.k = S.t - r.at < 2.1 ? 0 : (S.t - r.at - 2.1) / r.cool; if (r.drag == null && r.y > QUENCH_REST()) r.y = Math.max(QUENCH_REST(), r.y - dt * 600); }
-      if (r.k >= 1 && r.plunged == null) { r.plunged = S.t; r.k = 1; }
-      if (r.plunged != null && S.t - r.plunged > 1.2) { const off = Math.abs(r.k - r.target); finish(Math.max(0, Math.round(100 - Math.max(0, off - r.half * 0.35) * 380))); }
+    down() {
+      if (!S.run && !S.pending) { begin({}); return; }
+      const r = S.run; if (!r || r.step !== 'quench' || r.finishing) return;
+      if (r.in == null) { if (S.t - r.at >= QUENCH_HEAT) { r.in = S.t; S.api.haptic('select'); S.shake = 0.12; } }
+      else if (r.out == null) { r.out = S.t; S.api.haptic('turn'); }
+    },
+    move() {}, up() {},
+    tick(r) {
+      if (r.in == null && S.t - r.at > QUENCH_HEAT + 6) { r.in = S.t; } // it drops in by itself if you wait too long
+      if (r.in != null && r.out == null && soakFill(r) >= 1) r.out = S.t; // left in far too long
+      if (r.out != null && S.t - r.out > 0.9) {
+        const off = Math.abs(clamp(soakFill(r), 0, 1) - r.target), q = Math.max(0, Math.round(100 - Math.max(0, off - r.half) * 520));
+        S.fx.push({ txt: q >= 85 ? 'TEMPERED!' : soakFill(r) < r.target ? 'TOO SOFT' : 'BRITTLE!', x: S.ox + 500, y: S.floor - 900, t: S.t, c: q >= 85 ? '#7dff8a' : '#ff9a8a' });
+        finish(q);
+      }
     },
   };
 
   // Tracing (Grind, Carve): follow the dotted line from the start dot to the end.
-  function traceInit(r, amp) { r.pts = []; const a = Math.random() * 6, n = 60; for (let i = 0; i <= n; i++) { const x = i / n; r.pts.push([100 + x * 800, Math.sin(x * 5 + a) * amp + Math.sin(x * 11 + a * 2) * amp * 0.3]); } r.prog = 0; r.on = 0; r.samples = 0; r.tol = 42 * S.v.zone * (1 + 0.25 * tool()) * (S.v.me.cur.learn ? 1.3 : 1); r.fx = null; r.fy = null; }
+  // Tracing (Carve, Grind) is a hand skill: every point of the line is scored by how close your finger
+  // passed (full marks inside `tol`, nothing past `tol + fall`), and rushing makes the knife skip (each
+  // stroke faster than FAST world units a second scores less). The score is the line's average, so a
+  // skipped stretch counts against you too.
+  const TRACE_FAST = 820;
+  // The line follows the weapon's own outline (TRACE_SHAPE: x 0..1 -> y in units of amp), with a smaller
+  // random wobble on top that grows with the order; weapons without a shape get the old wavy line.
+  const TRACE_SHAPE = {
+    shortbow: (x) => -0.9 * (1 - (2 * x - 1) ** 2) + 0.9 * (Math.exp(-((x / 0.09) ** 2)) + Math.exp(-(((1 - x) / 0.09) ** 2))), // a belly with recurved tips
+    longbow: (x) => -1.1 * (1 - (2 * x - 1) ** 2), // one long D
+  }; // (metal weapons grind along their real edge instead: GRIND_EDGE)
+  function traceInit(r, amp) {
+    r.pts = []; const a = Math.random() * 6, n = 60, tier = S.v.me.cur.tier || 0, wig = 1 + 0.08 * tier, shape = TRACE_SHAPE[curW().key];
+    const w = shape ? 0.3 + 0.04 * Math.min(8, tier) : 1;
+    for (let i = 0; i <= n; i++) { const x = i / n; r.pts.push([100 + x * 800, (shape ? shape(x) * amp : 0) + w * (Math.sin(x * 5 * wig + a) * amp + Math.sin(x * 11 * wig + a * 2) * amp * 0.35)]); }
+    r.prog = 0; r.on = 0; r.samples = 0; r.q = new Array(n + 1).fill(0); r.qi = 0; r.fast = 0;
+    const ease = S.v.zone * (1 + 0.25 * tool()) * (S.v.me.cur.learn ? 1.3 : 1);
+    r.tol = 14 * ease; r.fall = 55 * ease; r.fx = null; r.fy = null; r.lt = null;
+  }
+  const traceQ = (r) => r.q.reduce((s, v) => s + v, 0) / r.q.length;
   function traceMove(r, x, y, baseY, onHit) {
     const fx = x - S.ox, fy = y - baseY, P = r.pts, n = P.length - 1;
     let best = -1, bd = 1e9; const from = Math.floor(r.prog * n), to = Math.min(n, from + 6);
     for (let i = from; i <= to; i++) { const d = Math.hypot(P[i][0] - fx, P[i][1] - fy); if (d < bd) { bd = d; best = i; } }
+    const off = Math.abs(P[best][1] - fy);
+    let q = clamp(1 - Math.max(0, off - r.tol) / r.fall, 0, 1);
+    const now = performance.now() / 1000;
+    if (r.lt != null && r.lfx != null) { const sp = Math.hypot(fx - r.lfx, fy - r.lfy) / Math.max(0.008, now - r.lt); if (sp > TRACE_FAST) { q *= clamp(1 - (sp - TRACE_FAST) / TRACE_FAST, 0.35, 1); r.fast = S.t; } }
+    r.lt = now; r.lfx = fx; r.lfy = fy;
+    for (let i = r.qi + 1; i <= best; i++) r.q[i] = q; // the stretch this stroke covered
+    if (best > r.qi) r.qi = best; if (best === 0) r.q[0] = Math.max(r.q[0], q);
     if (best / n > r.prog) r.prog = best / n;
-    r.samples++; const on = Math.abs(P[best][1] - fy) <= r.tol; if (on) { r.on++; onHit(x, y); } else if (Math.random() < 0.1) S.api.haptic('warn');
+    r.samples++; r.on += q;
+    if (q > 0.5) onHit(x, y); else if (Math.random() < 0.15) S.api.haptic('warn');
     r.fx = x; r.fy = y;
+  }
+  // The hold games (Bend, String): the thing you hold fights back. A tremble that grows the longer you
+  // hold, plus a slow drift of the target, so you keep correcting; each moment scores by how close it is.
+  function holdInit(r) { r.ph = [Math.random() * 6, Math.random() * 6, Math.random() * 6]; r.inT = 0; r.q = 0; r.since = null; }
+  function wobble(r, k) { const s = r.since == null ? 0 : S.t - r.since, A = (0.04 + 0.1 * Math.min(1, s / 2.5)) * k / Math.sqrt(S.v.zone) * (S.v.me.cur.learn ? 0.7 : 1); return A * (Math.sin(S.t * 2.1 + r.ph[0]) + 0.7 * Math.sin(S.t * 4.7 + r.ph[1]) + 0.4 * Math.sin(S.t * 9.3 + r.ph[2])) / 2.1; }
+  function holdStep(r, dt, eff, target, half) {
+    const err = Math.abs(eff - target), q = clamp(1 - Math.max(0, err - half * 0.35) / (half * 1.3), 0, 1);
+    if (r.since == null && err <= half) r.since = S.t;
+    if (r.since != null) { r.inT += dt; r.q += q * dt; }
+    return err <= half;
   }
   function traceDraw(g, r, ox, baseY, col, doneCol) {
     const P = r ? r.pts : null; if (!P) return;
@@ -401,25 +552,51 @@
     g.strokeStyle = doneCol; g.lineWidth = 14; g.beginPath(); for (let i = 0; i <= upto; i++) { const [x, y] = P[i]; if (i) g.lineTo(ox + x, baseY + y); else g.moveTo(ox + x, baseY + y); } g.stroke();
     if (r.prog === 0) { g.fillStyle = '#7dff8a'; g.beginPath(); g.arc(ox + P[0][0], baseY + P[0][1], 34 + Math.sin(S.t * 6) * 6, 0, 7); g.fill(); ink(g, 4); text(g, 'START', ox + P[0][0], baseY + P[0][1], 22, '#1a0e08'); }
   }
+  // The grind line is the weapon's real edge: outlines in the weapon's own units (forge-art.js weapon():
+  // x along the length 0..1, y across), as lines [x, y] and quadratic curves ['q', cx, cy, x, y].
+  const GRIND_L = 880, GRIND_X = 60;
+  const swordEdge = (hilt, bw) => [[hilt + 0.04, -bw], [1 - bw * 2.2, -bw * 0.9], [1, 0], [1 - bw * 2.2, bw * 0.9]];
+  const GRIND_EDGE = {
+    dagger: swordEdge(0.32, 0.07), shortsword: swordEdge(0.26, 0.065), longsword: swordEdge(0.24, 0.06), greatsword: swordEdge(0.22, 0.075),
+    axe: [[0.74, -0.04], ['q', 0.70, -0.22, 0.88, -0.30], ['q', 0.98, -0.15, 0.92, -0.04]], // up the beard, down the bit
+    spear: [[0.74, -0.035], ['q', 0.86, -0.07, 1, 0], ['q', 0.86, 0.07, 0.74, 0.035]], // around the leaf
+    mace: (() => { const hx = 0.84, r = 0.13, p = []; for (let i = 3; i <= 6; i++) { const a = i * Math.PI / 3; if (i > 3) p.push([hx + Math.cos(a - 0.3) * r * 0.6, Math.sin(a - 0.3) * r * 0.6]); p.push([hx + Math.cos(a) * r * 1.45, Math.sin(a) * r * 1.45]); } return p; })(), // flange to flange
+    warhammer: [[0.79, -0.17], [0.93, -0.17], [0.93, 0.07], [0.91, 0.07], [0.86, 0.2]], // the face, then the spike to its tip
+  };
+  function edgePts(type) {
+    const E = GRIND_EDGE[type]; if (!E) return null;
+    const dense = [E[0]];
+    for (let i = 1; i < E.length; i++) {
+      const a = dense[dense.length - 1], s = E[i];
+      if (s[0] === 'q') for (let k = 1; k <= 16; k++) { const t = k / 16, u = 1 - t; dense.push([u * u * a[0] + 2 * u * t * s[1] + t * t * s[3], u * u * a[1] + 2 * u * t * s[2] + t * t * s[4]]); }
+      else for (let k = 1; k <= 16; k++) { const t = k / 16; dense.push([a[0] + (s[0] - a[0]) * t, a[1] + (s[1] - a[1]) * t]); }
+    }
+    // resample evenly by length: 61 points
+    const len = [0]; for (let i = 1; i < dense.length; i++) len.push(len[i - 1] + Math.hypot(dense[i][0] - dense[i - 1][0], dense[i][1] - dense[i - 1][1]));
+    const tot = len[len.length - 1], out = []; let j = 0;
+    for (let i = 0; i <= 60; i++) { const d = tot * i / 60; while (j < len.length - 2 && len[j + 1] < d) j++; const f = (d - len[j]) / Math.max(1e-9, len[j + 1] - len[j]); out.push([GRIND_X + GRIND_L * (dense[j][0] + (dense[j + 1][0] - dense[j][0]) * f), GRIND_L * (dense[j][1] + (dense[j + 1][1] - dense[j][1]) * f)]); }
+    return out;
+  }
+  function grindInit(r) { traceInit(r, 70); const e = edgePts(curW().key); if (e) r.pts = e; }
   // ⚙️ Grind: the wheel spins below; follow the edge of the blade.
   ST.wheel = {
-    teach: { say: 'Put your finger on the green START dot and slide it along the dotted edge, all the way to the tip. Stay on the line!', hand(t) { const k = (t % 3.2) / 3.2; return [100 + k * 800, S.floor - 720 + Math.sin(k * 5) * 70, true]; } },
-    init(r) { traceInit(r, 70); r.rot = 0; },
+    teach: { say: 'Put your finger on the green START dot and slide it along the dotted edge, all the way to the tip. Stay on the line!', hand(t) { const P = S.preview && S.preview.step === 'grind' && S.preview.pts, k = (t % 3.2) / 3.2; if (P) { const p = P[Math.min(P.length - 1, Math.floor(k * P.length))]; return [p[0], S.floor - 720 + p[1], true]; } return [100 + k * 800, S.floor - 720 + Math.sin(k * 5) * 70, true]; } },
+    init(r) { grindInit(r); r.rot = 0; },
     draw(g, ox) {
       const F = S.floor, r = S.run && S.run.step === 'grind' ? S.run : null, mat = S.v.me.cur.mat || 'iron', lv = tool();
       // the grindstone (a real one), its wheel humming: motion streaks across its face
       FA().props.shadow(g, ox + 500, F, 560); spr(g, 'grindstone', ox + 500, F + 10, 520 + lv * 20);
       S.rot = (S.rot || 0) + 0.2; g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 6; for (let i = 0; i < 3; i++) { const a = S.rot + i * 2.1; g.beginPath(); g.arc(ox + 500, F - 330, 150, a, a + 0.6); g.stroke(); }
-      FA().weapon(g, { type: curW().key, mat, grip: 'leather' }, ox + 60, F - 720, 880, 0, {});
-      S.hint = !r ? 'Touch the green START dot' : 'Follow the dotted edge to the tip';
-      if (!r) { if (!S.preview || S.preview.step !== 'grind') { S.preview = { step: 'grind' }; traceInit(S.preview, 70); } traceDraw(g, S.preview, ox, F - 720, 'rgba(255,255,255,0.7)', '#e8f2ff'); return; }
+      FA().weapon(g, { type: curW().key, mat, grip: 'leather' }, ox + 60, F - 720, 880, 0, { scores: workScores() });
+      S.hint = !r ? 'Touch the green START dot' : r.fast && S.t - r.fast < 0.8 ? 'Too fast! Slow and steady' : 'Follow the dotted edge to the tip';
+      if (!r) { if (!S.preview || S.preview.step !== 'grind' || S.preview.type !== curW().key) { S.preview = { step: 'grind', type: curW().key }; grindInit(S.preview); } traceDraw(g, S.preview, ox, F - 720, 'rgba(255,255,255,0.7)', '#e8f2ff'); return; }
       traceDraw(g, r, ox, F - 720, 'rgba(255,255,255,0.85)', '#e8f2ff');
       S.meter(r.samples ? r.on / r.samples : 1);
     },
     down(x, y) { if (!S.run && !S.pending) { begin({ keep: S.preview }); return; } if (S.run) { S.run.down = true; this.move(x, y); } },
     move(x, y) { const r = S.run; if (!r || !r.down || r.step !== 'grind') return; traceMove(r, x, y, S.floor - 720, (hx, hy) => { if (Math.random() < 0.6) S.sp.spawn(hx, hy, 3, 0.6); }); },
     up() { if (S.run) S.run.down = false; },
-    tick(r) { if (r.prog >= 0.995) finish(Math.round(100 * Math.min(1, (r.on / Math.max(1, r.samples)) * 1.05))); if (S.t - r.at > 16) finish(Math.round(100 * r.prog * (r.samples ? r.on / r.samples : 0))); },
+    tick(r) { if (r.prog >= 0.995 || S.t - r.at > 16) finish(Math.round(100 * traceQ(r))); },
   };
 
   // 🪚 Carve: the stave on the shaving horse; draw the knife along the line.
@@ -436,8 +613,8 @@
       g.fillStyle = c[1]; g.beginPath(); g.moveTo(ox + 60, F - 600); g.lineTo(ox + 940, F - 600); g.lineTo(ox + 940, F - 470 + prog * 30); g.lineTo(ox + 60, F - 470 + prog * 30); g.closePath(); g.fill(); ink(g, 6);
       g.strokeStyle = c[2]; g.lineWidth = 3; for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(ox + 60, F - 590 + i * 22); g.bezierCurveTo(ox + 300, F - 600 + i * 22, ox + 600, F - 570 + i * 22, ox + 940, F - 585 + i * 22); g.stroke(); }
       if (!S.v.me.cur.mat && !r) return;
-      S.hint = !S.v.me.cur.mat && !r ? 'Tap a plank to pick your wood' : !r ? 'Touch the green START dot' : 'Draw the knife along the line';
-      if (!r) { if (!S.preview || S.preview.step !== 'carve') { S.preview = { step: 'carve' }; traceInit(S.preview, 40); } traceDraw(g, S.preview, ox, F - 560, 'rgba(60,30,10,0.85)', '#fff3d6'); return; }
+      S.hint = !S.v.me.cur.mat && !r ? 'Tap a plank to pick your wood' : !r ? 'Touch the green START dot' : r.fast && S.t - r.fast < 0.8 ? 'Too fast! The knife skips' : 'Draw the knife along the line';
+      if (!r) { if (!S.preview || S.preview.step !== 'carve' || S.preview.type !== curW().key) { S.preview = { step: 'carve', type: curW().key }; traceInit(S.preview, 40); } traceDraw(g, S.preview, ox, F - 560, 'rgba(60,30,10,0.85)', '#fff3d6'); return; }
       traceDraw(g, r, ox, F - 560, 'rgba(60,30,10,0.85)', '#fff3d6');
       if (r.fx != null) { g.save(); g.translate(r.fx, r.fy); g.fillStyle = tool() >= 2 ? '#e8eef4' : '#9aa3ad'; g.fillRect(-90, -10, 180, 20); ink(g, 4); g.fillStyle = '#6a4a2a'; g.fillRect(-130, -16, 40, 32); g.fillRect(90, -16, 40, 32); g.restore(); }
       S.meter(r.samples ? r.on / r.samples : 1);
@@ -445,15 +622,16 @@
     down(x, y) { if (!S.v.me.cur.mat) return; if (!S.run && !S.pending) { begin({ keep: S.preview }); return; } if (S.run) { S.run.down = true; this.move(x, y); } },
     move(x, y) { const r = S.run; if (!r || !r.down || r.step !== 'carve') return; traceMove(r, x, y, S.floor - 560, (hx, hy) => { if (Math.random() < 0.35) S.fx.push({ curl: true, x: hx, y: hy, t: S.t, vx: (Math.random() - 0.3) * 300, vy: -200 - Math.random() * 200 }); }); },
     up() { if (S.run) S.run.down = false; },
-    tick(r) { if (r.prog >= 0.995) finish(Math.round(100 * Math.min(1, (r.on / Math.max(1, r.samples)) * 1.05))); if (S.t - r.at > 16) finish(Math.round(100 * r.prog * (r.samples ? r.on / r.samples : 0))); },
+    tick(r) { if (r.prog >= 0.995 || S.t - r.at > 16) finish(Math.round(100 * traceQ(r))); },
   };
 
   // 🌙 Bend: steam the stave, then pull its tip down into the jig to the green pegs, and hold.
   ST.jig = {
     teach: { say: 'Grab the end of the stave and pull it DOWN to the green pegs. Hold it there steady, then let go. Pull too far and it cracks!', hand(t) { const k = clamp(Math.sin(t * 0.9) * 1.3, 0, 1); return [880, S.floor - 760 + k * 300, true]; } },
-    init(r) { r.bend = 0; r.target = 0.55 + Math.random() * 0.2; r.half = 0.1 * S.v.zone * (1 + 0.2 * tool()) * (S.v.me.cur.learn ? 1.3 : 1); r.held = 0; r.inBand = 0; r.cracked = false; r.touched = false; },
+    init(r) { r.bend = 0; r.base0 = 0.55 + Math.random() * 0.2; r.target = r.base0; r.half = 0.07 * S.v.zone * (1 + 0.2 * tool()) * (S.v.me.cur.learn ? 1.3 : 1); r.held = 0; r.inBand = 0; r.cracked = false; r.touched = false; r.eff = 0; holdInit(r); },
     draw(g, ox) {
-      const F = S.floor, r = S.run && S.run.step === 'bend' ? S.run : null, mat = S.v.me.cur.mat || 'ash';
+      const F = S.floor, r0 = S.run && S.run.step === 'bend' ? S.run : null, mat = S.v.me.cur.mat || 'ash';
+      const r = r0 && { ...r0, bend: r0.eff }; // draw the stave where it really is (your pull plus its spring)
       // the jig board with pegs, and the steam box
       FA().props.planks(g, ox + 60, F - 1000, 880, 640, 6, '#9a7448');
       g.fillStyle = 'rgba(40,20,8,0.55)'; for (let i = 0; i < 6; i++) for (let j = 0; j < 9; j++) { g.beginPath(); g.arc(ox + 120 + j * 95, F - 950 + i * 108, 9, 0, 7); g.fill(); } // peg holes
@@ -468,35 +646,36 @@
       }
       text(g, 'CRACK', ox + 860, tipY(crack) + 80, 26, '#ff5a4a', { stroke: true });
       g.save(); g.translate(ox + 500, F - 760 + amp * Math.min(1, bend)); g.rotate(-Math.PI / 2);
-      FA().weapon(g, { type: curW().key, mat, grip: 'leather' }, 0, 0, L, 0, { stage: r && r.cracked ? 'stave' : 'bent', bend: Math.min(1, bend) });
+      FA().weapon(g, { type: curW().key, mat, grip: 'leather' }, 0, 0, L, 0, { stage: r && r.cracked ? 'stave' : 'bent', bend: Math.min(1, bend), scores: workScores() });
       g.restore();
       g.fillStyle = '#3a3e44'; rr(g, ox + 460, F - 800, 80, 80, 10); g.fill(); ink(g, 5);
       if (r && r.cracked) text(g, '💥 CRACK!', ox + 500, F - 1060, 64, '#ff5a4a', { stroke: true });
       if (Math.random() < 0.06) S.fx.push({ steam: true, x: ox + 380 + Math.random() * 240, y: F - 160, t: S.t }); // from the steam box underneath
-      S.hint = !r ? 'Pull the stave’s end down' : r.cracked ? 'Cracked!' : 'Hold the tips at the green pegs';
-      if (r) { S.meter(r.held ? r.inBand / r.held : 1); }
+      S.hint = !r ? 'Pull the stave’s end down' : r.cracked ? 'Cracked!' : r0.since != null ? 'It fights back! Keep it on the pegs' : 'Hold the tips at the green pegs';
+      if (r) { S.meter(r0.inT ? r0.q / r0.inT : 1); if (r0.since != null) { const k = Math.min(1, r0.inT / BEND_HOLD); g.fillStyle = 'rgba(0,0,0,0.45)'; rr(g, ox + 300, F - 1130, 400, 34, 17); g.fill(); g.fillStyle = '#7dff8a'; rr(g, ox + 306, F - 1124, 388 * k, 22, 11); g.fill(); } }
     },
     down(x, y) { if (!S.run && !S.pending) begin({}); const r = S.run; if (r) { r.drag = y; r.base = r.bend; r.touched = true; } },
-    move(x, y) { const r = S.run; if (!r || r.drag == null || r.cracked) return; r.bend = clamp(r.base + (y - r.drag) / 420, 0, 1.3); if (r.bend > 1.15) { r.cracked = true; S.api.haptic('error'); S.shake = 0.3; } },
-    up() { const r = S.run; if (!r) return; r.drag = null; if (r.touched && (r.held > 0.4 || r.cracked)) r.release = S.t; },
+    move(x, y) { const r = S.run; if (!r || r.drag == null || r.cracked) return; r.bend = clamp(r.base + (y - r.drag) / 420, 0, 1.3); },
+    up() { const r = S.run; if (!r) return; r.drag = null; if (r.touched && (r.inT > 0.4 || r.cracked)) r.release = S.t; },
     tick(r, dt) {
-      if (r.drag != null && !r.cracked) { if (r.bend > 0.15) { r.held += dt; if (Math.abs(r.bend - r.target) <= r.half) { r.inBand += dt; if (Math.random() < 0.15) S.api.haptic('tap'); } } }
-      else if (!r.cracked && r.drag == null && !r.release) r.bend = Math.max(0, r.bend - dt * 1.5);
+      if (r.drag == null && !r.cracked && !r.release) r.bend = Math.max(0, r.bend - dt * 1.5);
+      r.target = r.base0 + 0.06 * Math.sin(S.t * 0.8 + r.ph[0]);
+      r.eff = r.bend > 0.1 ? r.bend + wobble(r, 1.1) : r.bend; // the steamed wood springs back against you
+      if (!r.cracked && r.eff > 1.15) { r.cracked = true; S.api.haptic('error'); S.shake = 0.3; }
       if (r.cracked) return finish(15);
-      if (r.release != null || r.inBand >= 1.6) {
-        const acc = Math.max(0, 100 - Math.abs(r.bend - r.target) * 300), steady = 100 * r.inBand / Math.max(0.5, r.held);
-        finish(Math.round(Math.min(100, 0.45 * acc + 0.55 * steady + (r.inBand >= 1.6 ? 10 : 0))));
-      }
-      if (S.t - r.at > 15) finish(Math.round(100 * r.inBand / Math.max(1, r.held) * 0.6));
+      if (r.drag != null && r.bend > 0.15) { r.held += dt; if (holdStep(r, dt, r.eff, r.target, r.half)) { r.inBand += dt; if (Math.random() < 0.15) S.api.haptic('tap'); } }
+      if (r.release != null || r.inT >= BEND_HOLD || S.t - r.at > 15) finish(Math.round(100 * r.q / Math.max(r.inT, BEND_HOLD)));
     },
   };
+  const BEND_HOLD = 2.6, STRING_HOLD = 2.4;
 
   // 🧵 String: draw the string back to the mark and hold it steady; it lets fly on its own.
   ST.post = {
     teach: { say: 'Hold the middle of the string and pull it back to the green mark. Keep it steady there until the arrow flies!', hand(t) { const k = clamp(Math.sin(t * 0.9) * 1.3, 0, 1); return [420 + k * 360 * 0.7, S.floor - 760, true]; } },
-    init(r) { r.draw = 0; r.target = 0.62 + Math.random() * 0.18; r.half = 0.09 * S.v.zone * (1 + 0.25 * tool()) * (S.v.me.cur.learn ? 1.3 : 1); r.inBand = 0; r.held = 0; r.shot = null; r.wobble = 0; },
+    init(r) { r.draw = 0; r.base0 = 0.62 + Math.random() * 0.18; r.target = r.base0; r.half = 0.062 * S.v.zone * (1 + 0.25 * tool()) * (S.v.me.cur.learn ? 1.3 : 1); r.inBand = 0; r.held = 0; r.shot = null; r.eff = 0; holdInit(r); },
     draw(g, ox) {
-      const F = S.floor, r = S.run && S.run.step === 'string' ? S.run : null, mat = S.v.me.cur.mat || 'ash';
+      const F = S.floor, r0 = S.run && S.run.step === 'string' ? S.run : null, mat = S.v.me.cur.mat || 'ash';
+      const r = r0 && { ...r0, draw: r0.eff }; // your arm trembles: show where the string really is
       // the target on the far wall (left) and the draw ruler
       // the target on the far wall (up left), the bow upright on its post, and the draw ruler on the floor:
       // you pull the string back to the RIGHT, away from the target
@@ -507,23 +686,116 @@
       g.fillStyle = '#6a4a2a'; g.fillRect(bx - 120, by - 40, 50, F - by + 40); ink(g, 5);
       g.save(); g.translate(bx, by); g.scale(-1, 1);
       const shake = r && r.draw > r.target + r.half ? Math.sin(S.t * 50) * 4 : 0;
-      FA().weapon(g, { type: curW().key, mat, grip: 'leather', paint: null }, shake, 0, 900, 0, { draw: r ? (r.shot != null ? 0 : r.draw) : 0, arrow: !!r && r.shot == null });
+      FA().weapon(g, { type: curW().key, mat, grip: 'leather', paint: null }, shake, 0, 900, 0, { draw: r ? (r.shot != null ? 0 : r.draw) : 0, arrow: !!r && r.shot == null, scores: workScores() });
       g.restore();
       if (r && r.shot != null) { const k = Math.min(1, (S.t - r.shot) * 3), ax = lerp(bx - 260, ox + 160, k), ay = lerp(by, F - 1150, k); g.strokeStyle = '#7a5230'; g.lineWidth = 10; g.beginPath(); g.moveTo(ax + 300, ay + 40 * (1 - k)); g.lineTo(ax, ay); g.stroke(); }
-      S.hint = !r ? 'Grab the middle of the string' : 'Hold it at the green mark';
-      if (r) S.meter(r.held ? r.inBand / r.held : 1);
+      S.hint = !r ? 'Grab the middle of the string' : r0.since != null && r0.shot == null ? 'Steady… fight the tremble!' : 'Hold it at the green mark';
+      if (r) { S.meter(r0.inT ? r0.q / r0.inT : 1); if (r0.since != null && r0.shot == null) { const k = Math.min(1, r0.inT / STRING_HOLD); g.fillStyle = 'rgba(0,0,0,0.45)'; rr(g, ox + 300, F - 1300, 400, 34, 17); g.fill(); g.fillStyle = '#7dff8a'; rr(g, ox + 306, F - 1294, 388 * k, 22, 11); g.fill(); } }
     },
     down(x, y) { if (!S.run && !S.pending) begin({}); const r = S.run; if (r && r.shot == null) { r.drag = x - r.draw * 420; } },
     move(x) { const r = S.run; if (!r || r.drag == null || r.shot != null) return; r.draw = clamp((x - r.drag) / 420, 0, 1.15); },
-    up() { const r = S.run; if (!r || r.shot != null) return; r.drag = null; if (r.held > 0.3) { r.shot = S.t; S.api.haptic('success'); } },
+    up() { const r = S.run; if (!r || r.shot != null) return; r.drag = null; if (r.inT > 0.3) { r.shot = S.t; S.api.haptic('success'); } },
     tick(r, dt) {
       if (r.shot == null) {
         if (r.drag == null) r.draw = Math.max(0, r.draw - dt * 3);
-        if (r.draw > 0.2) { r.held += dt; if (Math.abs(r.draw - r.target) <= r.half) { r.inBand += dt; if (Math.random() < 0.12) S.api.haptic('tap'); } }
-        if (r.inBand >= 1.4) { r.shot = S.t; S.api.haptic('success'); }
-      } else if (S.t - r.shot > 0.6) finish(Math.round(Math.min(100, 100 * r.inBand / Math.max(0.6, r.held) * (r.inBand >= 1.4 ? 1.05 : 0.85))));
+        r.target = r.base0 + 0.05 * Math.sin(S.t * 0.9 + r.ph[1]);
+        r.eff = r.draw > 0.15 ? clamp(r.draw + wobble(r, 1), 0, 1.2) : r.draw; // a full draw trembles; you correct it
+        if (r.draw > 0.2) { r.held += dt; if (holdStep(r, dt, r.eff, r.target, r.half)) { r.inBand += dt; if (Math.random() < 0.12) S.api.haptic('tap'); } }
+        if (r.inT >= STRING_HOLD) { r.shot = S.t; S.api.haptic('success'); }
+      } else if (S.t - r.shot > 0.6) finish(Math.round(Math.min(100, 100 * r.q / Math.max(r.inT, STRING_HOLD))));
       if (S.t - r.at > 15 && r.shot == null) { r.shot = S.t; }
     },
+  };
+
+  // 🔩 Fit: put the weapon together by hand. Each piece (guard, grip, pommel; a head on its haft; a bow's
+  // grip and nocks) swings on the crane's rope over the work; tap to drop it onto its green mark. The
+  // swing is centred off the mark, so you watch for the moment rather than tapping to a beat, and each
+  // piece swings faster than the last. Every piece scores by how far it landed from its mark.
+  const FIT = {
+    dagger: { core: 'blade', pieces: [['grip', 0.25], ['pommel', 0.1]] },
+    shortsword: { core: 'blade', pieces: [['guard', 0.38], ['grip', 0.25]] },
+    longsword: { core: 'blade', pieces: [['guard', 0.38], ['grip', 0.25], ['pommel', 0.1]] },
+    greatsword: { core: 'blade', pieces: [['guard', 0.38], ['grip', 0.25], ['pommel', 0.1]] },
+    axe: { core: 'haft', pieces: [['head', 0.82], ['wrap', 0.16]] },
+    spear: { core: 'haft', pieces: [['head', 0.88], ['wrap', 0.4]] },
+    mace: { core: 'haft', pieces: [['head', 0.84], ['wrap', 0.16]] },
+    warhammer: { core: 'haft', pieces: [['head', 0.82], ['spike', 0.82], ['wrap', 0.16]] },
+    shortbow: { core: 'stave', pieces: [['grip', 0.5], ['nock', 0.08], ['nock', 0.92]] },
+    longbow: { core: 'stave', pieces: [['grip', 0.5], ['nock', 0.06], ['nock', 0.94]] },
+  };
+  const FIT_L = 100, FIT_W = 800, FIT_Y = () => S.floor - 360, FIT_TOP = () => S.floor - 1180; // the work lies on the bench
+  const fitPlan = () => FIT[curW().key] || FIT.dagger;
+  function fitPiece(g, kind, x, y, sc, type, col) {
+    g.save(); g.translate(x, y); g.scale(sc, sc);
+    const [c1, c2] = col;
+    if (kind === 'guard') { g.fillStyle = c1; rr(g, -18, -95, 36, 190, 14); g.fill(); ink(g, 5); }
+    else if (kind === 'grip' || kind === 'wrap') { const w = kind === 'wrap' ? 130 : 150; g.fillStyle = '#6a3e1e'; rr(g, -w / 2, -26, w, 52, 14); g.fill(); ink(g, 5); g.strokeStyle = '#3a2210'; g.lineWidth = 5; for (let i = 0; i < 6; i++) { const xx = -w / 2 + 12 + i * (w - 24) / 5; g.beginPath(); g.moveTo(xx - 10, -24); g.lineTo(xx + 10, 24); g.stroke(); } }
+    else if (kind === 'pommel') { g.fillStyle = c1; g.beginPath(); g.arc(0, 0, 40, 0, 7); g.fill(); ink(g, 5); g.fillStyle = c2; g.beginPath(); g.arc(0, 0, 16, 0, 7); g.fill(); }
+    else if (kind === 'nock') { g.fillStyle = '#efe4c8'; g.beginPath(); g.moveTo(-22, 30); g.lineTo(22, 30); g.lineTo(10, -34); g.lineTo(-10, -34); g.closePath(); g.fill(); ink(g, 4); }
+    else { g.fillStyle = c1; partPath(g, kind === 'spike' ? 'spike' : 'head', 0, 0, 300, 200, type); g.fill(); ink(g, 5); } // a head (or a hammer's spike) in the weapon's own shape
+    g.restore();
+  }
+  ST.fitter = {
+    teach: { say: 'Each piece swings on the crane rope. TAP to drop it when it is right over its green mark. Close is good, dead on is perfect!', hand(t) { return [500, S.floor - 900, (t % 1.4) > 1.1]; } },
+    init(r) {
+      const P = fitPlan(), ease = S.v.zone * (1 + 0.25 * tool()) * (S.v.me.cur.learn ? 1.3 : 1), tier = S.v.me.cur.tier || 0;
+      r.i = 0; r.scores = []; r.landed = []; r.tol = 16 * ease; r.fall = 80 * ease; r.drop = null; r.t0 = S.t;
+      r.swing = P.pieces.map(([, at], i) => { const tx = FIT_L + FIT_W * at, off = (Math.random() < 0.5 ? -1 : 1) * (60 + Math.random() * 90); return { tx, cx: clamp(tx + off, 160, 840), A: 230 + Math.random() * 60, w: (2.1 + 0.45 * i + 0.1 * tier) / Math.sqrt(S.v.zone) / (S.v.me.cur.learn ? 1.25 : 1), ph: Math.random() * 6 }; });
+    },
+    x(r) { const s = r.swing[r.i]; return s.cx + s.A * Math.sin((S.t - r.t0) * s.w + s.ph); },
+    draw(g, ox) {
+      const F = S.floor, r = S.run && S.run.step === 'fit' ? S.run : null, P = fitPlan(), W = curW(), mat = S.v.me.cur.mat || (W.kind === 'bow' ? 'ash' : 'iron');
+      const metal = (FA().ORE && FA().ORE[mat]) || ['#c4ccd4', '#8d97a2'], wood = (FA().WOOD && FA().WOOD[mat]) || ['#ead2a0', '#cfa66c'];
+      const y = FIT_Y();
+      FA().props.shadow(g, ox + 500, F, 900); spr(g, 'table', ox + 260, F + 10, 300); spr(g, 'table', ox + 740, F + 10, 300);
+      // the crane beam the rope runs along
+      g.fillStyle = '#5a3a22'; g.fillRect(ox, FIT_TOP() - 40, STATION_W, 46); ink(g, 5);
+      // the core the pieces go on: the finished blade with its bare tang, a haft, or the strung stave
+      if (P.core === 'blade') {
+        g.fillStyle = '#5a5e66'; rr(g, ox + FIT_L, y - 14, FIT_W * 0.36, 28, 8); g.fill(); ink(g, 4); // the tang
+        g.fillStyle = metal[0]; partPath(g, 'blade', ox + FIT_L + FIT_W * 0.38 + FIT_W * 0.31, y, FIT_W * 0.62, 200, W.key); g.fill(); ink(g, 5);
+      } else if (P.core === 'haft') { g.fillStyle = '#8a5a32'; rr(g, ox + FIT_L, y - 18, FIT_W * 0.92, 36, 14); g.fill(); ink(g, 5); }
+      else { g.strokeStyle = wood[1]; g.lineWidth = 34; g.lineCap = 'round'; g.beginPath(); g.moveTo(ox + FIT_L + FIT_W * 0.04, y - 50); g.quadraticCurveTo(ox + FIT_L + FIT_W * 0.5, y + 110, ox + FIT_L + FIT_W * 0.96, y - 50); g.stroke(); g.lineCap = 'butt'; g.strokeStyle = '#f4efe0'; g.lineWidth = 4; g.beginPath(); g.moveTo(ox + FIT_L + FIT_W * 0.04, y - 50); g.lineTo(ox + FIT_L + FIT_W * 0.96, y - 50); g.stroke(); }
+      const colOf = (k) => (k === 'grip' || k === 'wrap' || k === 'nock' ? ['#6a3e1e', '#3a2210'] : metal.slice(0, 2));
+      const yOf = (k) => (P.core === 'stave' ? (k === 'nock' ? y - 50 : y + 30) : y); // a bow's grip sits on the belly, its nocks on the tips
+      const sc = (k) => (k === 'head' || k === 'spike' ? 0.95 : 1.25);
+      // the marks, and what has landed
+      P.pieces.forEach(([k, at], i) => {
+        const tx = ox + FIT_L + FIT_W * at, ty = yOf(k, at), L = r && r.landed[i];
+        if (!L) { g.setLineDash([12, 10]); g.strokeStyle = r && i === r.i ? '#7dff8a' : 'rgba(125,255,138,0.4)'; g.lineWidth = 6; g.beginPath(); g.moveTo(tx, ty - 120); g.lineTo(tx, ty + 120); g.stroke(); g.setLineDash([]); }
+        else fitPiece(g, k, ox + L.x, ty, sc(k), W.key, colOf(k));
+      });
+      if (!r) { S.hint = 'Tap to start fitting'; return; }
+      // the piece on the rope (or falling)
+      const cur = P.pieces[r.i];
+      if (cur) {
+        const [k, at] = cur, ty = yOf(k, at);
+        let px, py;
+        if (r.drop) { const u = clamp((S.t - r.drop.t) / 0.22, 0, 1); px = r.drop.x; py = lerp(FIT_TOP() + 220, ty, u * u); if (u >= 1) this.land(r); }
+        else { px = this.x(r); py = FIT_TOP() + 220; }
+        g.strokeStyle = '#3a2a1a'; g.lineWidth = 6; g.beginPath(); g.moveTo(ox + (r.drop ? r.drop.x : px), FIT_TOP()); g.lineTo(ox + px, py - 40); g.stroke();
+        g.fillStyle = '#3a3e44'; rr(g, ox + (r.drop ? r.drop.x : px) - 30, FIT_TOP() - 10, 60, 30, 8); g.fill(); // the trolley
+        fitPiece(g, k, ox + px, py, sc(k), W.key, colOf(k));
+        text(g, `${k[0].toUpperCase() + k.slice(1)} · ${r.i + 1} of ${P.pieces.length}`, ox + 500, F - 1260, 40, '#ffd23f', { stroke: true });
+      }
+      S.hint = 'Tap when it’s over the green mark';
+      S.meter(r.scores.length ? r.scores.reduce((a, b) => a + b, 0) / r.scores.length / 100 : 1);
+    },
+    land(r) {
+      const d = r.drop; if (!d || d.done) return; d.done = true;
+      const s = r.swing[r.i], err = Math.abs(d.x - s.tx), q = clamp(1 - Math.max(0, err - r.tol) / r.fall, 0, 1), sc = Math.round(100 * q);
+      r.scores.push(sc); r.landed[r.i] = { x: d.x };
+      S.fx.push({ x: S.ox + d.x, y: FIT_Y() - 140, t: S.t, txt: sc >= 92 ? 'PERFECT FIT!' : sc >= 70 ? 'SNUG' : sc >= 35 ? 'LOOSE' : 'CROOKED', c: sc >= 92 ? '#ffe066' : sc >= 70 ? '#7dff8a' : sc >= 35 ? '#fff' : '#ff6a6a' });
+      S.sp.spawn(S.ox + d.x, FIT_Y(), sc >= 70 ? 14 : 5, 0.6); S.shake = 0.08; S.api.haptic(sc >= 70 ? 'tap' : 'error');
+      r.i++; r.drop = null; r.t0 = S.t;
+      if (r.i >= r.swing.length) finish(Math.round(r.scores.reduce((a, b) => a + b, 0) / r.scores.length));
+    },
+    down() {
+      if (!S.run && !S.pending) { begin({}); return; }
+      const r = S.run; if (!r || r.step !== 'fit' || r.drop || r.i >= r.swing.length || S.t - r.t0 < 0.35) return;
+      r.drop = { x: this.x(r), t: S.t }; S.api.haptic('select');
+    },
+    tick(r) { if (!r.drop && S.t - r.t0 > 9 && r.i < r.swing.length) r.drop = { x: this.x(r), t: S.t }; }, // too slow: it slips off the rope
   };
 
   // 🛠️ Assemble: the bench. Wraps hang on the wall, gems sit in a box, paint pots on the shelf.
@@ -534,8 +806,8 @@
       FA().props.shadow(g, ox + 500, F, 560); spr(g, 'table', ox + 500, F + 10, 300); S.hint = ''; // the name field and FINISH sit where the hint would
       // the weapon, assembled live
       const w = { type: curW().key, mat, grip: sel.grip, gem: sel.gem || null, paint: sel.paint === 'natural' ? null : sel.paint };
-      if (FA().isBow(w)) { g.save(); g.translate(ox + 500, F - 760); g.rotate(-Math.PI / 2); FA().weapon(g, w, 0, 0, 760, 0, {}); g.restore(); }
-      else FA().weapon(g, w, ox + 100, F - 720, 800, 0, { shine: S.t * 0.4 });
+      if (FA().isBow(w)) { g.save(); g.translate(ox + 500, F - 760); g.rotate(-Math.PI / 2); FA().weapon(g, w, 0, 0, 760, 0, { scores: workScores() }); g.restore(); }
+      else FA().weapon(g, w, ox + 100, F - 720, 800, 0, { shine: S.t * 0.4, scores: workScores() });
       // the wraps (wall pegs)
       const grips = Object.keys(v.grips);
       grips.forEach((k, i) => {
@@ -592,14 +864,15 @@
   // ---------------- the lessons (one short line at a time, in a dialog over the scene) ----------------
   const LESSONS = {
     smelt: ['Welcome to your forge! Every weapon starts here, in the furnace.', 'Tap a crate to choose your ore. Better ore makes a stronger weapon.', 'Then grab the lever and pump it up and down.', 'Keep the red needle inside the green band until the time runs out.'],
-    pour: ['Now we pour the molten metal into the mould.', 'Grab the ring on the chain and pull it down slowly.', 'Let go when the metal reaches the green line. Too much spills!'],
+    pour: ['Now we pour the molten metal into the mould.', 'Pull the ring on the chain down to tip the crucible. The FLOW gauge on the left wall shows how fast it runs.', 'Keep the needle in the green band, smoothly, until the mould is full. Too fast splashes; stopping leaves a cold shut!'],
     hammer: ['Time to shape the hot metal on the anvil.', 'A ring shrinks around each glowing spot.', 'Tap just as the ring touches the spot. Perfect hits make a fine blade!'],
-    quench: ['Now we harden the blade in water.', 'Watch the blade cool, and the colour strip on the wall.', 'When the glow matches the green box, drag the blade down into the water.'],
+    quench: ['Now we harden the blade in water.', 'Tap once: the blade plunges into the tub. Watch the SOAK gauge on the wall fill up.', 'Tap again to pull it out while the gauge is in the green: too soon is soft, too long is brittle.'],
     grind: ['Last, we sharpen the edge on the grindstone.', 'Put your finger on the green START dot.', 'Slide along the dotted line to the tip. Stay on it for a keen edge!'],
     carve: ['Bows are made from wood, not metal.', 'Tap a plank to choose your wood.', 'Put your finger on START and draw the knife along the line.'],
     bend: ['The stave must be bent into shape.', 'Grab the end and pull it down until the tips reach the green pegs.', 'Hold it there, then let go. Pull too far and it cracks!'],
     string: ['Now the bow gets its string.', 'Grab the middle of the string and pull it back to the green mark.', 'Hold it steady there until the arrow flies.'],
     shop: ['Well done, apprentice! You have earned some coins.', 'My shop is open now: tap 🛒 Shop at the bottom.', 'Better ores make stronger weapons. Tools make each step easier. Gems power up your hilt.'],
+    fit: ['Now we fit the pieces onto the work.', 'Each piece swings on the crane rope above it.', 'Tap to drop it the moment it is right over its green mark. Crooked pieces make a weak weapon!'],
     assemble: ['Let us put it all together.', 'Tap a grip wrap on the wall, then a gem and a paint pot if you like.', 'Give it a name and tap FINISH. Your customer is waiting!'],
   };
   function lessonUi() {
@@ -634,6 +907,7 @@
   }
 
   // ---------------- the run of one step ----------------
+  const workScores = () => { const c = S.v.me.cur || {}, s = { ...(c.scores || {}) }; if (c.pours && s.pour == null && c.steps && c.steps.includes('pour')) s.pour = 100; return s; };
   const curW = () => (S.v.weapons || []).find((w) => w.key === S.v.me.cur.type) || { key: 'dagger', parts: ['blade'] };
   const tool = () => (S.v.me.tools || {})[TOOL_OF[S.step]] || 0;
   async function begin(o = {}) {
@@ -643,6 +917,7 @@
     S.pending = false;
     if (!r0 || !r0.ok) { S.api.toast((r0 && r0.error) || 'Try again.'); S.api.haptic('error'); if (o.mat) S.sel.mat = null; return; }
     S.api.haptic('turn');
+    if (r0.event) { const E = r0.event; S.banners.push({ t: S.t, icon: E.icon, title: E.k === 'spark' ? 'LUCKY SPARK!' : E.k === 'gremlin' ? 'GREMLIN!' : 'PICKPOCKET!', sub: E.text, col: E.k === 'spark' ? '#ffe066' : '#ff7a6a' }); S.api.haptic(E.k === 'spark' ? 'success' : 'error'); if (E.k === 'gremlin') S.shake = 0.35; }
     const r = { step, at: S.t, real: performance.now(), n: S.v.me.cur.pours || 0 };
     if (o.keep && o.keep.pts) { r.pts = o.keep.pts; }
     const st = ST[STATION_OF[step]]; if (st.init) { const keep = r.pts; st.init(r); if (keep) r.pts = keep; }
@@ -658,7 +933,24 @@
     const res = await S.api.act({ op: 'score', step: r.step, score });
     if (S.run === r) S.run = null;
     if (!res || !res.ok) { S.api.toast((res && res.error) || 'That didn’t count.'); return; }
+    if (res.perk) S.banners.push({ t: S.t, icon: res.perk.icon, title: 'PERFECT! ' + res.perk.name.toUpperCase(), sub: 'Perk: ' + res.perk.about, col: '#ffe066' });
+    if (res.combo) { S.banners.push({ t: S.t + (res.perk ? 1.6 : 0), icon: '🔥', title: `COMBO ×${res.combo}!`, sub: `${res.combo} perfect steps in a row: +6 🪙`, col: '#ff9a3d', combo: true }); S.flash = S.t; S.api.haptic('success'); }
     if (res.part && res.part < res.of) { S.v.me.cur.pours = res.part; setTimeout(() => { if (S && !S.run) begin({}); }, 500); }
+  }
+
+  // Big cards that drop in over the workshop: a perk, a combo, a lucky spark or a gremlin (one at a time).
+  function banners(g, dt) {
+    const B = S.banners; while (B.length && S.t - B[0].t > 2.6) B.shift();
+    if (S.flash != null && S.t - S.flash < 0.5) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(255,170,60,${0.35 * (1 - (S.t - S.flash) / 0.5)})`; g.fillRect(0, 0, S.cv.width, S.cv.height); g.restore(); }
+    const b = B[0]; if (!b || S.t < b.t) return;
+    const a = S.t - b.t, inK = Math.min(1, a / 0.25), outK = Math.max(0, (a - 2.2) / 0.4), y = S.floor - 1420 + (1 - inK) * -200 - outK * 200, x = S.ox + 500;
+    g.save(); g.globalAlpha = Math.max(0, 1 - outK); g.translate(x, y); const pop = 1 + 0.12 * Math.max(0, 1 - a / 0.3); g.scale(pop, pop);
+    g.fillStyle = 'rgba(26,14,8,0.92)'; rr(g, -440, -90, 880, 180, 36); g.fill(); g.lineWidth = 8; g.strokeStyle = b.col; g.stroke();
+    if (b.combo) { for (let i = 0; i < 10; i++) { const an = i / 10 * 6.28 + a * 2; S.sp && Math.random() < 0.2 && S.sp.spawn(x + Math.cos(an) * 420, y + Math.sin(an) * 80, 1, 0.8); } }
+    text(g, b.icon, -360, 0, 90, '#fff');
+    text(g, b.title, 40, -28, 58, b.col, { stroke: true, font: "'Lilita One', sans-serif", weight: 400 });
+    text(g, b.sub, 40, 42, 32, '#fff3d6');
+    g.restore();
   }
 
   // ---------------- frame, input, lifecycle ----------------
@@ -702,6 +994,7 @@
       else { g.globalAlpha = Math.max(0, 1 - a / 0.9); text(g, f.txt, f.x, f.y - a * 90, 54, f.c, { stroke: true, font: "'Lilita One', sans-serif", weight: 400 }); g.globalAlpha = 1; }
     }
     if (S.stamp && S.t - S.stamp.t < 2.2) stamp(g, S.stamp.x, S.stamp.y, S.stamp.score, S.t - S.stamp.t);
+    banners(g, dt);
     // the lesson
     const cur = S.v.me.cur, st = ST[STATION_OF[S.step]];
     const showing = lessonUi();
@@ -762,5 +1055,7 @@
     if (S.step !== step) { if (S.run && S.run.step !== step && !S.run.finishing) S.run = null; S.step = step; S.teach = false; S.preview = null; S.lessonI = 0; }
   }
   function unmount() { if (!S) return; cancelAnimationFrame(S.raf); if (S.cv) S.cv.remove(); S = null; }
-  window.FORGE_SHOP = { mount, update, unmount, teach() { if (S) { S.teach = true; S.teachT = 0; S.lessonI = 0; S.lessonDone[S.step] = false; } }, sel: () => (S ? S.sel : null), get mounted() { return !!S; } };
+  window.FORGE_SHOP = { mount, update, unmount, teach() { if (S) { S.teach = true; S.teachT = 0; S.lessonI = 0; S.lessonDone[S.step] = false; } }, sel: () => (S ? S.sel : null), get mounted() { return !!S; },
+    // for tests: a world point (in the current station) to the canvas's page coordinates
+    toPage(wx, wy) { if (!S) return null; const r = S.cv.getBoundingClientRect(); return [r.left + (S.ox + wx - S.cam + S.offX) * S.sc, r.top + wy * S.sc]; }, get floor() { return S ? S.floor : 0; }, get _s() { return S; } };
 })();

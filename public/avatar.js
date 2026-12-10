@@ -481,11 +481,15 @@
     evDraw('hatBack', hat); // events v2: the back of a hood or hat
 
     // ---- legs and shoes ----
-    const sw = walking ? Math.sin(t * 11) * 3 : 0, heel = o.dragged ? (o.dragged > 0 ? 3 : -3) : 0;
+    // o.stride (default 1): a longer step, the swinging foot lifting off the ground, for walks that cover ground
+    const st = o.stride || 1, sw = walking ? Math.sin(t * 11) * 3 * st : 0, heel = o.dragged ? (o.dragged > 0 ? 3 : -3) : 0;
     const legX = fem ? 3.9 : 4.9, legW = fem ? 5.8 : 7;
-    for (const [lx, d] of [[-legX, sw + heel], [legX, -sw + heel]]) {
+    for (const [lx, d, ph] of [[-legX, sw + heel, 1], [legX, -sw + heel, -1]]) {
+      const lift = walking && st > 1 ? Math.max(0, ph * (f < 0 ? -1 : 1) * Math.cos(t * 11)) * 2.2 * (st - 1) : 0;
+      if (lift) { g.save(); g.translate(0, -lift); }
       rr(lx - legW / 2 + d, -14, legW, 13, 3); done(lin(pants, -14, 0, 0.12, -0.12));
       shoe(lx + d);
+      if (lift) g.restore();
     }
 
     // ---- body ----
