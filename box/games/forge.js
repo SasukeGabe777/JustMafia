@@ -411,8 +411,9 @@ class Forge {
       f.last = { kind: 'siege', dmg: L.dmg, rank: ranked.indexOf(L) + 1, of: all.length, coins: coins + (called ? 15 : 0), pts: pts + (called ? 15 : 0), ko: you.ko == null ? null : you.ko, called, won: L.won };
     }
     const wins = all.filter((L) => L.won).length;
-    // the battle lasts as long as the longest fight (turn by turn), between ARENA_MS and a minute
-    const playMs = Math.round(Math.min(60000, Math.max(ARENA_MS * 0.6, Math.max(0, ...all.map((L) => L.length)) * 1000 + 3000)));
+    // the battle lasts as long as the longest fight (turn by turn) plus its result, 12 s to a minute; each
+    // screen plays every fight to end ~2.5 s before that (public/box/games/forge-war.js clock)
+    const playMs = Math.round(Math.min(60000, Math.max(12000, Math.max(0, ...all.map((L) => L.length)) * 1000 + 3500)));
     this.siege = {
       tier: this.tier, monster: M, playMs, lanes, mvp: mvp ? mvp.id : null, won: wins >= all.length / 2, wins, of: all.length,
       heroes: ranked.map((L) => ({ id: L.id, name: L.name, w: (L.squad.find((m) => m.kind === 'you') || {}).w || null, dmg: L.dmg, won: L.won, ko: (L.squad.find((m) => m.kind === 'you') || {}).ko, squad: L.squad.length })),

@@ -146,22 +146,23 @@
     let ok = false; try { ok = !!(BOX.drawChar && BOX.drawChar(g, x, y, { id: h.id, name: h.name, look: h.look }, { scale: sc, t })); } catch (e) { ok = false; }
     if (!ok) { g.font = `${Math.round(40 * sc)}px serif`; g.textAlign = 'center'; g.fillText(h.avatar || '🧑', x, y - 4 * sc); }
   }
-  // The battles on the TV: up to six squads' lanes stacked, all playing at once (each smith's own fight).
-  function laneClock(L, t, play) { return t * Math.max(1, L.length / Math.max(4, play - 1)); }
+  // The battles on the TV: up to six squads' fights at once, each on its own stage in a grid (one fills the
+  // screen, two sit side by side, then 2×2 and 3×2).
   function drawSiege(g, W, H, s) {
     const S = s.siege; if (!S || !S.show || !window.FORGE_WAR) return;
     const now = performance.now() / 1000, t = elapsed(), play = (S.playMs || 32000) / 1000, lanes = S.show, n = lanes.length || 1;
-    const top = H * 0.07, lh = (H - top) / n;
+    const top = Math.round(H * 0.075), cols = n <= 1 ? 1 : n <= 2 ? 2 : n <= 4 ? 2 : 3, rows = Math.ceil(n / cols), gap = Math.max(4, Math.round(H * 0.008));
+    const cw = (W - gap * (cols + 1)) / cols, ch = (H - top - gap * (rows + 1)) / rows;
     g.fillStyle = '#140c08'; g.fillRect(0, 0, W, H);
+    const theme = S.monster && (S.monster.boss || S.monster.key === 'golems') ? 'ember' : 'meadow';
     lanes.forEach((L, i) => {
-      const y = top + i * lh;
-      FORGE_WAR.lane(g, 0, y + 2, W, lh - 4, L, laneClock(L, t, play), { now, theme: S.monster && (S.monster.boss || S.monster.key === 'golems') ? 'ember' : 'meadow' });
-      g.fillStyle = 'rgba(20,12,8,0.78)'; g.fillRect(0, y + 2, Math.min(W * 0.3, 420), lh * 0.17);
-      g.font = `700 ${Math.round(lh * 0.11)}px 'Fredoka', sans-serif`; g.textAlign = 'left'; g.fillStyle = '#ffd23f';
-      g.fillText(`${L.name}'s squad · ${(s.stances[L.stance] || {}).icon || ''} ${L.squad.length} strong`, 12, y + lh * 0.12);
+      const c = i % cols, r = Math.floor(i / cols), rowN = Math.min(cols, n - r * cols), x = gap + c * (cw + gap) + (cols - rowN) * (cw + gap) / 2, y = top + gap + r * (ch + gap);
+      const title = `${BOX.filterText ? BOX.filterText(L.name) : L.name}'s squad · ${(s.stances[L.stance] || {}).icon || ''} ${L.squad.length}`;
+      FORGE_WAR.lane(g, x, y, cw, ch, L, FORGE_WAR.clock(L, t, play), { now, theme, title, compact: n > 2 });
+      g.strokeStyle = '#1a0e08'; g.lineWidth = 3; g.strokeRect(x, y, cw, ch);
     });
     g.fillStyle = 'rgba(20,12,8,0.92)'; g.fillRect(0, 0, W, top);
-    g.font = `900 ${Math.round(top * 0.55)}px 'Lilita One', sans-serif`; g.textAlign = 'center'; g.fillStyle = '#fff3d6';
+    g.font = `900 ${Math.round(top * 0.55)}px 'Lilita One', sans-serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = '#fff3d6';
     g.fillText(`⚔️ Battle ${(S.tier || 0) + 1}: every squad vs the ${S.monster ? S.monster.icon + ' ' + S.monster.name : ''}${S.of > n ? ` · showing ${n} of ${S.of}` : ''}`, W / 2, top * 0.72);
   }
   function drawDuels(g, W, H, s) {
@@ -399,8 +400,8 @@
       const W = B.cv.clientWidth, H = B.cv.clientHeight, d = Math.min(2, window.devicePixelRatio || 1); if (!W || !H) return;
       if (B.cv.width !== Math.round(W * d)) { B.cv.width = Math.round(W * d); B.cv.height = Math.round(H * d); }
       const g = B.cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
-      const t = (performance.now() - PH.battleT0) / 1000, speed = Math.max(1, B.lane.length / Math.max(4, B.play - 1));
-      FORGE_WAR.lane(g, 0, 0, W, H, B.lane, t * speed, { now: performance.now() / 1000, showcase: B.show });
+      const t = (performance.now() - PH.battleT0) / 1000, M = PH.v && PH.v.siege && PH.v.siege.monster;
+      FORGE_WAR.lane(g, 0, 0, W, H, B.lane, FORGE_WAR.clock(B.lane, t, B.play), { now: performance.now() / 1000, showcase: B.show, theme: M && (M.boss || M.key === 'golems') ? 'ember' : 'meadow' });
     };
     PH.battleRaf = requestAnimationFrame(loop);
   }

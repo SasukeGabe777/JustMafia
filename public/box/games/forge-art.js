@@ -306,6 +306,152 @@
       g.fillStyle = '#d8d2c6'; g.beginPath(); g.ellipse(hx + s * 34, hy - 44, 28, 11, s * -0.18, 0, 7); g.fill(); ol(3);
     }
   }
+  // ---------------- the workshop's big props (drawn in code, in the weapons' ink style) ----------------
+  // All take the prop's base centre (x, by) in the workshop's world units (a station is 1000 wide).
+  const INK = '#1a0e08';
+  const P = {
+    // A soft contact shadow on the floor, so props stand on it instead of floating.
+    shadow(g, x, by, w) { g.save(); g.fillStyle = 'rgba(10,5,2,0.38)'; g.beginPath(); g.ellipse(x, by, w / 2, w * 0.07, 0, 0, 7); g.fill(); g.restore(); },
+    // Planks: horizontal boards across a rectangle, with grain and nail heads.
+    planks(g, x, y, w, h, n, col) {
+      const ph = h / n;
+      for (let i = 0; i < n; i++) {
+        const py = y + i * ph, c = i % 2 ? shade(col, 0.92) : col;
+        g.beginPath(); g.rect(x, py, w, ph); g.fillStyle = c; g.fill(); outline(g, 4);
+        g.strokeStyle = 'rgba(0,0,0,0.16)'; g.lineWidth = 3; g.beginPath(); g.moveTo(x + w * 0.1, py + ph * 0.45); g.quadraticCurveTo(x + w * 0.5, py + ph * 0.2, x + w * 0.9, py + ph * 0.55); g.stroke();
+        g.fillStyle = 'rgba(255,255,255,0.14)'; g.fillRect(x + 4, py + 4, w - 8, Math.max(3, ph * 0.12));
+      }
+    },
+    // A wooden crate, open at the top (the caller heaps its contents above by - h).
+    crate(g, x, by, w, h) {
+      P.shadow(g, x, by, w * 1.15);
+      g.fillStyle = '#4a2e16'; g.fillRect(x - w / 2 + 6, by - h - 10, w - 12, 16); // the back rim, seen over the heap
+      P.planks(g, x - w / 2, by - h, w, h, 3, '#b07a44');
+      for (const s of [-1, 1]) { g.beginPath(); g.rect(x + s * (w / 2 - 14) - 14, by - h - 6, 28, h + 6); g.fillStyle = '#7a4e26'; g.fill(); outline(g, 4); }
+      g.fillStyle = '#3a3e44'; for (const s of [-1, 1]) for (const k of [0.2, 0.8]) { g.beginPath(); g.arc(x + s * (w / 2 - 14), by - h + h * k, 5, 0, 7); g.fill(); }
+    },
+    // A heap of ore lumps (or a bundle of planks) sitting in a crate's mouth.
+    heap(g, x, y, w, col, bow) {
+      if (bow) { for (let j = 0; j < 5; j++) { const px = x - w * 0.36 + j * w * 0.18; g.save(); g.translate(px, y); g.rotate((j - 2) * 0.06); g.beginPath(); g.rect(-w * 0.07, -w * 0.5, w * 0.14, w * 0.56); g.fillStyle = j % 2 ? shade(col, 0.85) : col; g.fill(); outline(g, 4); g.restore(); } return; }
+      const lumps = [[-0.3, 0], [0, -0.04], [0.3, 0], [-0.15, -0.2], [0.15, -0.22], [0, -0.38]];
+      for (const [dx, dy] of lumps) {
+        const cx = x + dx * w, cy = y + dy * w, r = w * 0.16;
+        g.beginPath(); g.moveTo(cx - r, cy + r * 0.4); g.lineTo(cx - r * 0.7, cy - r * 0.6); g.lineTo(cx + r * 0.2, cy - r * 0.9); g.lineTo(cx + r, cy - r * 0.2); g.lineTo(cx + r * 0.6, cy + r * 0.6); g.closePath();
+        g.fillStyle = col; g.fill(); outline(g, 4);
+        g.fillStyle = 'rgba(255,255,255,0.4)'; g.beginPath(); g.moveTo(cx - r * 0.55, cy - r * 0.45); g.lineTo(cx + r * 0.1, cy - r * 0.7); g.lineTo(cx - r * 0.1, cy - r * 0.2); g.closePath(); g.fill();
+        g.fillStyle = 'rgba(0,0,0,0.18)'; g.beginPath(); g.moveTo(cx + r * 0.6, cy + r * 0.55); g.lineTo(cx + r, cy - r * 0.2); g.lineTo(cx + r * 0.4, cy + r * 0.1); g.closePath(); g.fill();
+      }
+    },
+    // The brick forge: a hearth with an arched fire mouth, a hood and a chimney up to the ceiling.
+    // fire 0..1 (how big the fire is), col: [r,g,b] of the flame (the ore's).
+    furnace(g, x, by, w, h, t, fire, col) {
+      const top = by - h, BR = '#9a4a32', MORT = '#5a2a1c';
+      P.shadow(g, x, by, w * 1.1);
+      // the chimney and the hood
+      g.beginPath(); g.moveTo(x - w * 0.2, -20); g.lineTo(x + w * 0.2, -20); g.lineTo(x + w * 0.2, top - h * 0.55); g.lineTo(x + w * 0.52, top - 10); g.lineTo(x - w * 0.52, top - 10); g.lineTo(x - w * 0.2, top - h * 0.55); g.closePath();
+      g.fillStyle = '#6a3424'; g.fill(); outline(g, 6);
+      g.save(); g.clip(); g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 4;
+      for (let yy = top - 10, r = 0; yy > -40; yy -= 46, r++) { g.beginPath(); g.moveTo(x - w * 0.6, yy); g.lineTo(x + w * 0.6, yy); g.stroke(); for (let xx = x - w * 0.6 + (r % 2) * 45; xx < x + w * 0.6; xx += 90) { g.beginPath(); g.moveTo(xx, yy); g.lineTo(xx, yy - 46); g.stroke(); } }
+      const soot = g.createLinearGradient(0, top - h * 0.6, 0, top); soot.addColorStop(0, 'rgba(10,5,2,0)'); soot.addColorStop(1, 'rgba(10,5,2,0.45)'); g.fillStyle = soot; g.fillRect(x - w, top - h * 0.6, w * 2, h * 0.6);
+      g.restore();
+      g.beginPath(); g.rect(x - w * 0.56, top - 26, w * 1.12, 30); g.fillStyle = '#4a4e56'; g.fill(); outline(g, 5); // the hood's iron rim
+      // the brick body
+      g.beginPath(); g.rect(x - w / 2, top, w, h); g.fillStyle = BR; g.fill(); outline(g, 6);
+      g.save(); g.beginPath(); g.rect(x - w / 2, top, w, h); g.clip();
+      for (let yy = top, r = 0; yy < by; yy += 44, r++) for (let xx = x - w / 2 - (r % 2) * 45; xx < x + w / 2; xx += 90) {
+        g.fillStyle = (Math.floor(xx * 7 + yy * 3) % 3) === 0 ? '#a85640' : (Math.floor(xx + yy) % 2 ? '#94442e' : BR); g.fillRect(xx + 3, yy + 3, 84, 38);
+        g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(xx + 3, yy + 3, 84, 6);
+      }
+      g.strokeStyle = MORT; g.lineWidth = 3; for (let yy = top; yy < by; yy += 44) { g.beginPath(); g.moveTo(x - w / 2, yy); g.lineTo(x + w / 2, yy); g.stroke(); }
+      g.restore();
+      // the stone hearth ledge
+      g.beginPath(); g.rect(x - w * 0.56, by - h * 0.3, w * 1.12, 34); g.fillStyle = '#8d8f96'; g.fill(); outline(g, 5); g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(x - w * 0.56 + 4, by - h * 0.3 + 4, w * 1.12 - 8, 7);
+      // the fire mouth (an arch) with the coal bed and the flames
+      const mw = w * 0.56, mb = by - h * 0.3 - 6, mt = top + h * 0.18;
+      const mouth = () => { g.beginPath(); g.moveTo(x - mw / 2, mb); g.lineTo(x - mw / 2, mt + mw * 0.32); g.quadraticCurveTo(x - mw / 2, mt, x, mt); g.quadraticCurveTo(x + mw / 2, mt, x + mw / 2, mt + mw * 0.32); g.lineTo(x + mw / 2, mb); g.closePath(); };
+      mouth(); g.fillStyle = '#1a0806'; g.fill();
+      g.save(); mouth(); g.clip();
+      const fl = 0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.7), fk = Math.max(0.15, fire) * fl;
+      const gr = g.createRadialGradient(x, mb, 0, x, mb - 30, mw * 0.9); gr.addColorStop(0, `rgba(255,${200 + 40 * fk | 0},${120 + 80 * fk | 0},${0.6 + 0.4 * fk})`); gr.addColorStop(0.45, `rgba(${col[0]},${col[1]},${col[2]},${0.75 * fk})`); gr.addColorStop(1, 'rgba(60,10,0,0)'); g.fillStyle = gr; g.fillRect(x - mw, mt, mw * 2, mb - mt);
+      for (let i = 0; i < 5; i++) { // flame tongues
+        const fx = x - mw * 0.34 + i * mw * 0.17, fh = (mb - mt) * (0.35 + 0.5 * fk) * (0.7 + 0.3 * Math.sin(t * (9 + i) + i * 2));
+        g.beginPath(); g.moveTo(fx - 30, mb); g.quadraticCurveTo(fx - 22, mb - fh * 0.6, fx + Math.sin(t * 6 + i) * 10, mb - fh); g.quadraticCurveTo(fx + 22, mb - fh * 0.6, fx + 30, mb); g.closePath();
+        g.fillStyle = `rgba(${col[0]},${Math.min(255, col[1] + 40)},${col[2]},0.85)`; g.fill();
+        g.beginPath(); g.moveTo(fx - 14, mb); g.quadraticCurveTo(fx - 8, mb - fh * 0.4, fx, mb - fh * 0.62); g.quadraticCurveTo(fx + 8, mb - fh * 0.4, fx + 14, mb); g.closePath(); g.fillStyle = 'rgba(255,240,190,0.9)'; g.fill();
+      }
+      for (let i = 0; i < 9; i++) { const cx = x - mw * 0.42 + i * mw * 0.105, cy = mb - 8 - (i % 2) * 8; g.beginPath(); g.arc(cx, cy, 20, 0, 7); g.fillStyle = i % 3 ? '#2a1410' : '#3a1a14'; g.fill(); g.fillStyle = `rgba(255,${120 + 60 * fk | 0},40,${0.4 + 0.4 * fk * Math.abs(Math.sin(t * 3 + i))})`; g.beginPath(); g.arc(cx - 4, cy - 4, 9, 0, 7); g.fill(); }
+      g.restore();
+      mouth(); outline(g, 6);
+      // the arch's stones
+      g.strokeStyle = '#c9c2b6'; g.lineWidth = 16; g.beginPath(); g.moveTo(x - mw / 2 - 8, mt + mw * 0.32); g.quadraticCurveTo(x - mw / 2 - 8, mt - 8, x, mt - 8); g.quadraticCurveTo(x + mw / 2 + 8, mt - 8, x + mw / 2 + 8, mt + mw * 0.32); g.stroke();
+      g.strokeStyle = INK; g.lineWidth = 3; g.stroke();
+      // the glow spilling out onto the room
+      g.save(); g.globalCompositeOperation = 'lighter'; const halo = g.createRadialGradient(x, mb - 60, 0, x, mb - 60, w * 0.95); halo.addColorStop(0, `rgba(${col[0]},${col[1] * 0.8 | 0},40,${0.32 * fk})`); halo.addColorStop(1, 'rgba(255,80,0,0)'); g.fillStyle = halo; g.fillRect(x - w, mb - w, w * 2, w * 1.4); g.restore();
+    },
+    // Accordion bellows on a little stand, nozzle to the left. squash 0..1 (1 = full of air). Returns the handle's point.
+    bellows(g, x, by, w, h, squash) {
+      P.shadow(g, x, by, w);
+      g.beginPath(); g.rect(x - w * 0.3, by - 40, 26, 40); g.rect(x + w * 0.3 - 26, by - 40, 26, 40); g.fillStyle = '#5a3a20'; g.fill(); outline(g, 4); // the stand's legs
+      // hinged at the nozzle end: the top board tips up at the back, the leather fans out between the boards
+      const hx = x - w * 0.34, bx = x + w * 0.44, base = by - 40, bt = 18, open = h * (0.22 + 0.78 * squash), ty = base - bt * 2 - open;
+      const lower = base - bt, upperAt = (px) => lerp(base - bt, ty + bt, (px - hx) / (bx - hx));
+      // the leather: a fan from the hinge to a pleated back edge
+      const pleats = 6, back = [];
+      for (let i = 0; i <= pleats; i++) { const k = i / pleats; back.push([bx - 8 + (i % 2 ? 26 : 0), lerp(lower, ty + bt, k)]); }
+      g.beginPath(); g.moveTo(hx, lower); for (const [px, py] of back) g.lineTo(px, py); g.closePath();
+      const lg = g.createLinearGradient(hx, 0, bx, 0); lg.addColorStop(0, '#6a4020'); lg.addColorStop(1, '#a8703e'); g.fillStyle = lg; g.fill(); outline(g, 4);
+      g.strokeStyle = 'rgba(0,0,0,0.32)'; g.lineWidth = 4; for (let i = 1; i < pleats; i++) { g.beginPath(); g.moveTo(hx + 20, lerp(lower, upperAt(hx + 20), 0.5)); g.lineTo(back[i][0], back[i][1]); g.stroke(); }
+      // the bottom board, on the stand
+      g.beginPath(); g.rect(hx - 10, lower, bx - hx + 30, bt); g.fillStyle = '#8a5a32'; g.fill(); outline(g, 5);
+      // the top board, with a handle sticking out at the back
+      g.save(); g.translate(hx - 10, lower); g.rotate(Math.atan2(ty + bt - lower, bx - hx));
+      const len = Math.hypot(bx - hx, ty + bt - lower) + 40;
+      g.beginPath(); g.rect(0, -bt, len, bt); g.fillStyle = '#9a6a3a'; g.fill(); outline(g, 5);
+      g.fillStyle = 'rgba(255,255,255,0.2)'; g.fillRect(6, -bt + 3, len - 12, 4);
+      g.fillStyle = '#c99a3e'; for (const k of [0.3, 0.7]) { g.beginPath(); g.arc(len * k, -bt / 2, 5, 0, 7); g.fill(); }
+      g.restore();
+      // the brass nozzle into the fire
+      g.beginPath(); g.moveTo(x - w / 2, lower - 4); g.lineTo(hx, lower - 14); g.lineTo(hx, lower + bt); g.lineTo(x - w / 2, lower + bt - 8); g.closePath(); g.fillStyle = '#c99a3e'; g.fill(); outline(g, 4);
+      return [bx + 26, ty + bt * 0.4];
+    },
+    // A sawn log the anvil stands on.
+    stump(g, x, by, w, h) {
+      P.shadow(g, x, by, w * 1.3);
+      g.beginPath(); g.moveTo(x - w / 2, by - h); g.lineTo(x - w / 2 - 10, by - 10); g.quadraticCurveTo(x - w / 2 - 30, by, x - w / 2 - 40, by + 4); g.lineTo(x + w / 2 + 40, by + 4); g.quadraticCurveTo(x + w / 2 + 30, by, x + w / 2 + 10, by - 10); g.lineTo(x + w / 2, by - h); g.closePath();
+      g.fillStyle = '#6a4226'; g.fill(); outline(g, 6);
+      g.strokeStyle = 'rgba(0,0,0,0.28)'; g.lineWidth = 5; for (let i = 1; i < 6; i++) { const px = x - w / 2 + (w / 6) * i; g.beginPath(); g.moveTo(px, by - h + 20); g.quadraticCurveTo(px + 8, by - h / 2, px - 4, by - 14); g.stroke(); }
+      g.beginPath(); g.ellipse(x, by - h, w / 2, w * 0.13, 0, 0, 7); g.fillStyle = '#d8b07a'; g.fill(); outline(g, 5);
+      g.strokeStyle = 'rgba(120,70,30,0.6)'; g.lineWidth = 3; for (const k of [0.75, 0.5, 0.25]) { g.beginPath(); g.ellipse(x, by - h, w / 2 * k, w * 0.13 * k, 0, 0, 7); g.stroke(); }
+    },
+    // A wooden quench tub full of water (front view). Returns the water line's y.
+    tub(g, x, by, w, h, t) {
+      P.shadow(g, x, by, w * 1.1);
+      const top = by - h;
+      g.beginPath(); g.moveTo(x - w / 2, top); g.lineTo(x - w * 0.44, by); g.lineTo(x + w * 0.44, by); g.lineTo(x + w / 2, top); g.closePath(); g.fillStyle = '#9a6438'; g.fill(); outline(g, 6);
+      g.save(); g.clip(); g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 4; for (let i = 1; i < 7; i++) { const px = x - w / 2 + (w / 7) * i; g.beginPath(); g.moveTo(px, top); g.lineTo(lerp(px, x, 0.12), by); g.stroke(); } g.restore();
+      for (const k of [0.22, 0.78]) { const yy = lerp(top, by, k), hw = lerp(w / 2, w * 0.44, k); g.beginPath(); g.rect(x - hw - 4, yy - 12, hw * 2 + 8, 24); g.fillStyle = '#4a4e56'; g.fill(); outline(g, 4); g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(x - hw, yy - 10, hw * 2, 5); }
+      // the water surface, rippling
+      g.beginPath(); g.ellipse(x, top + 6, w / 2 - 6, 34, 0, 0, 7); g.fillStyle = '#2a6a9a'; g.fill(); outline(g, 5);
+      g.strokeStyle = 'rgba(200,235,255,0.55)'; g.lineWidth = 4; for (let i = 0; i < 3; i++) { const k = (t * 0.6 + i / 3) % 1; g.globalAlpha = 1 - k; g.beginPath(); g.ellipse(x, top + 6, (w / 2 - 30) * (0.3 + 0.7 * k), 22 * (0.3 + 0.7 * k), 0, 0, 7); g.stroke(); } g.globalAlpha = 1;
+      g.beginPath(); g.ellipse(x - w * 0.5 + 10, top + 6, 14, 34, 0, 0, 7); g.fillStyle = '#8a5a32'; g.fill();
+      return top + 6;
+    },
+    // A wall board with pegs (tools hang from it).
+    pegboard(g, x, y, w, h) {
+      g.save(); g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x + 8, y + 10, w, h); g.restore();
+      P.planks(g, x, y, w, h, Math.max(1, Math.round(h / 60)), '#8a5a32');
+    },
+    peg(g, x, y) { g.beginPath(); g.arc(x, y, 11, 0, 7); g.fillStyle = '#3a2414'; g.fill(); outline(g, 3); },
+    // The steam box under the bending jig: a copper kettle on a small fire with a pipe up into the box.
+    steambox(g, x, by, w, t) {
+      P.shadow(g, x, by, w);
+      g.beginPath(); g.rect(x - w / 2, by - 150, w, 110); g.fillStyle = '#c87a3a'; g.fill(); outline(g, 5);
+      g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(x - w / 2 + 6, by - 144, w - 12, 10);
+      g.fillStyle = '#5a3420'; for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(x - w / 2 + 24 + i * (w - 48) / 3, by - 120, 7, 0, 7); g.fill(); }
+      for (let i = 0; i < 3; i++) { const fx = x - 40 + i * 40, fh = 30 + 10 * Math.sin(t * 9 + i * 2); g.beginPath(); g.moveTo(fx - 16, by - 6); g.quadraticCurveTo(fx, by - 6 - fh * 1.6, fx + 16, by - 6); g.closePath(); g.fillStyle = 'rgba(255,150,40,0.9)'; g.fill(); }
+      g.beginPath(); g.rect(x - w / 2 - 10, by - 40, w + 20, 34); g.fillStyle = '#4a4e56'; g.fill(); outline(g, 4);
+    },
+  };
   const isBow = (w) => !!w && (w.type === 'shortbow' || w.type === 'longbow');
-  window.FORGE_ART = { weapon, icon, monster, anvil, furnace, sparks, forgemaster, isBow, shade, ORE, GEM, GRIP, WOOD, PAINT };
+  window.FORGE_ART = { weapon, icon, monster, anvil, furnace, sparks, forgemaster, isBow, shade, ORE, GEM, GRIP, WOOD, PAINT, props: P };
 })();
