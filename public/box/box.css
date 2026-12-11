@@ -114,6 +114,14 @@ button { font: inherit; }
 #game button, #game canvas, #game img { touch-action: manipulation; }
 #game img { -webkit-user-drag: none; }
 .dk-over canvas { touch-action: none; }
+/* Phone lock (box/phone-lock.js): in a room, the page never moves. The page is pinned to the screen
+   and the game panel (#game) is the only scroller (when a game screen is taller than the phone), so
+   pull-to-refresh, rubber-band bounce, sideways drift and zoom can't happen. */
+html.ph-locked, html.ph-locked body { overflow: hidden; overscroll-behavior: none; height: 100%; touch-action: pan-x pan-y; }
+html.ph-locked body { position: fixed; inset: 0; width: 100%; margin: 0; -webkit-text-size-adjust: 100%; }
+html.ph-locked #game { position: fixed; top: 0; bottom: 0; left: 0; right: 0; height: 100%; height: 100dvh; box-sizing: border-box; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+  padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(40px, env(safe-area-inset-bottom)); }
+html.ph-locked canvas { touch-action: none; }
 
 /* ---- Phone: avatar, header buttons, sheets, party bar ---- */
 .j-av { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin: 4px 0 14px; }

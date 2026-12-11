@@ -1,5 +1,15 @@
 # Mafia Town: expansion plan
 
+## December 11, 2026 - Phone lock: every game plays like an app in the browser (branch claude/phone-lock)
+
+Problem: on phones a swipe in a game (JustRaiseDucks mini-games and others) moved the page itself: scroll, bounce, pull-to-refresh, zoom. JustZombies got around it by asking players to add a Home Screen app.
+
+Done:
+- `public/box/phone-lock.js` (loaded by `box/play.html`): once a player is in a room (`#game` showing) `<html>` gets `ph-locked`. The page is pinned; `#game` is the only scroller (`box.css`). A drag only scrolls inside something that really can scroll that way (a tall game screen, a sheet, a list); anything else (canvas, mini-game overlay, button pad, pulling down at the top) is cancelled. Pinch and iPhone gesture zoom are blocked. Android asks for full screen on the Join tap. The screen stays awake (Wake Lock). `window.scrollTo` is passed on to `#game`, so games' "jump to top" still works. The join screen is a normal page. Opt out for a drag area: `data-free-touch`.
+- JustZombies no longer pops up the "Add to Home Screen" tip by itself (the ⛶ button still explains it).
+- iPhone limit: Safari can't hide its address bar for a web page, so iPhones get the locked page with the bars showing.
+- Validation: new `node tools/e2e-phone-lock.js` (real touch events, emulated iPhone and Android): 17 checks. `e2e-trash-touch`, `e2e-onboard`, `e2e-chest`, `test-box-kit`, `-forge`, `-trash`, `-gear` pass. `tools/cdp.js` waits 20 s for the server (8 s on a network-share checkout). `e2e-box` expected JustZombies as the third hub tile (JustForge took it): fixed. Note: on this PC headless Chrome won't open its debug port; run the e2e tests with `CHROME=<msedge.exe path>`. Not yet tried on a real phone.
+
 ## December 10, 2026 - JustForge: workshop art, battles, balance, hand-skill mini-games, Co-op Career (branch claude/justforge)
 
 Done:

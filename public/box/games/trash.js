@@ -456,7 +456,8 @@
       PH.device = 'touch'; e.preventDefault();
       if (PH.sim && PH.sim.boarding) { PH.sim.skipBoard = true; return; }
       if (hitButton(p.x, p.y) || clickChest(p.x, p.y) || hitMinimap(p.x, p.y)) return;
-      if (!PH.fsAsked && canFull() && !isIOS() && !isFull() && !standalone()) goFull(); else if (!PH.iosHinted) iosHint(false);
+      // (iPhone: no pop-up tip any more; the page is locked by box/phone-lock.js, and ⛶ still explains Add to Home Screen)
+      if (!PH.fsAsked && canFull() && !isIOS() && !isFull() && !standalone()) goFull();
       if (PH.sim && PH.sim.phase === 'intro') PH.skip = true;
       const V = { w: cv.clientWidth, h: cv.clientHeight }, Z = stickZone(V);
       if (!PH.touch.aim && Math.hypot(p.x - Z.x, p.y - Z.y) < Z.r * 1.45) { PH.touch.aim = { id: e.pointerId, x: p.x, y: p.y }; }

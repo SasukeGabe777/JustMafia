@@ -19,7 +19,7 @@ const procs = [];
 async function startServer(port, env = {}) {
   const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), MT_PROFILE_STORE: 'memory', ...env }, stdio: 'pipe' });
   procs.push(server);
-  await new Promise((resolve, reject) => { server.stdout.on('data', (b) => { if (String(b).includes('Mafia Town is running')) resolve(); }); setTimeout(() => reject(new Error('server did not start')), 6000).unref(); });
+  await new Promise((resolve, reject) => { server.stdout.on('data', (b) => { if (String(b).includes('Mafia Town is running')) resolve(); }); setTimeout(() => reject(new Error('server did not start')), 20000).unref(); });
   return server;
 }
 function cleanup() { for (const p of procs) try { p.kill(); } catch { /* gone */ } }
