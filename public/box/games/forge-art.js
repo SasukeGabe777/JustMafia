@@ -13,12 +13,14 @@
     // the legendary metals (Co-op Career commissions only)
     thornsteel: ['#d4f0c0', '#7fbf6a', '#2f5a24'], cinderbrass: ['#ffd8a0', '#ff8a3d', '#8a3008'], galeiron: ['#effbff', '#9fd6e8', '#3a6a7a'],
     rimeglass: ['#f4fdff', '#a8e8ff', '#3a8aaa'], nightsteel: ['#8a86a8', '#3a3550', '#120f1e'], dawnsteel: ['#ffffff', '#fff4d6', '#c9b07a'],
-    thunderiron: ['#f0e8ff', '#c9b6ff', '#5a3aa8'], starheart: ['#ffffff', '#9fc4ff', '#2a3a9a'], sunforged: ['#fffbe8', '#ffe9a8', '#c99a2a'] };
+    thunderiron: ['#f0e8ff', '#c9b6ff', '#5a3aa8'], starheart: ['#ffffff', '#9fc4ff', '#2a3a9a'], sunforged: ['#fffbe8', '#ffe9a8', '#c99a2a'],
+    // a Null Spirit weapon turns black
+    voidsteel: ['#4a4060', '#17121f', '#030205'] };
   const GRIP = { leather: ['#8a5a32', '#5c3a1e'], wire: ['#b8c0c8', '#6a727a'], silk: ['#d8344a', '#8a1626'] };
   const GEM = { ruby: '#ff3355', sapphire: '#3d7dff', emerald: '#2fd27a' };
   // Woods for bows (light, mid, dark) and paints for the assembled weapon.
   const WOOD = { pine: ['#f0d6a4', '#d9b37a', '#8a6a3a'], ash: ['#ead2a0', '#cfa66c', '#7d5a30'], yew: ['#e8a868', '#c9803f', '#6e3e16'], ironwood: ['#a07858', '#7a5236', '#3a2414'], elderheart: ['#d07890', '#9a3f5a', '#4a1426'], sunwood: ['#ffe08a', '#f0b030', '#8a5a08'],
-    moonbirch: ['#ffffff', '#e8f0ff', '#8a9ac8'], sunheart: ['#fff4b0', '#ffd45a', '#b07a10'] };
+    moonbirch: ['#ffffff', '#e8f0ff', '#8a9ac8'], sunheart: ['#fff4b0', '#ffd45a', '#b07a10'], voidwood: ['#4a4060', '#1c1626', '#050308'] };
   const PAINT = { crimson: '#c0283c', royal: '#2a5ad8', forest: '#2f8a4a', gold: '#e0a92a', night: '#2a2238', snow: '#e8eef4' };
   const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16); const f = (v) => Math.max(0, Math.min(255, Math.round(v * k))); return '#' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => f(v).toString(16).padStart(2, '0')).join(''); };
   const lerp = (a, b, k) => a + (b - a) * k;
@@ -97,7 +99,80 @@
       }
     }
   }
+  // ---------------- spirit weapons (an awakened Masterwork) ----------------
+  // w.spirit: a key, or { key, … } from the server. An aura behind, then over the weapon a shimmer that
+  // runs along it and the element's particles (embers, droplets, sparks, leaves…); a Null Spirit weapon
+  // is drawn in black voidsteel with dark lightning crawling over it.
+  const SPIRIT_ART = {
+    fire: { a: '#ff6a2a', b: '#ffd24a' }, water: { a: '#3aa0ff', b: '#bfe8ff' }, rock: { a: '#c8955a', b: '#7a5a3a' }, wind: { a: '#b8ffd8', b: '#ffffff' },
+    ice: { a: '#bff4ff', b: '#ffffff' }, lightning: { a: '#8fd8ff', b: '#ffffff' }, nature: { a: '#6adf5a', b: '#d8ff9a' }, shadow: { a: '#a77aff', b: '#2a1240' },
+    light: { a: '#fff0a0', b: '#ffffff' }, null: { a: '#8a4dff', b: '#0a0410' },
+  };
+  const spiritOf = (w) => { const k = w && w.spirit ? w.spirit.key || w.spirit : null; return k && SPIRIT_ART[k] ? k : null; };
+  const rgbOf = (hex) => { const n = parseInt(hex.slice(1), 16); return `${n >> 16},${(n >> 8) & 255},${n & 255}`; };
+  const isBowType = (w) => w.type === 'shortbow' || w.type === 'longbow';
+  // a point along the weapon (k 0 grip .. 1 tip) in its own frame; bows stand along y
+  const along = (w, L, k) => (isBowType(w) ? [L * 0.02, (k - 0.5) * L * 0.96] : [L * (0.28 + 0.7 * k), 0]);
+  function spiritAura(g, w, L, t, sp) {
+    const C = SPIRIT_ART[sp], p = 0.8 + 0.2 * Math.sin(t * 3.2), bowy = isBowType(w);
+    g.save();
+    if (sp === 'null') { // a hole of darkness behind the black blade
+      const cx = bowy ? 0 : L * 0.6, gr = g.createRadialGradient(cx, 0, 0, cx, 0, L * 0.62);
+      gr.addColorStop(0, `rgba(10,0,20,${0.75 * p})`); gr.addColorStop(0.55, `rgba(90,30,170,${0.35 * p})`); gr.addColorStop(1, 'rgba(60,0,120,0)');
+      g.fillStyle = gr; g.fillRect(cx - L * 0.65, -L * 0.65, L * 1.3, L * 1.3); g.restore(); return;
+    }
+    g.globalCompositeOperation = sp === 'shadow' ? 'source-over' : 'lighter';
+    const cx = bowy ? 0 : L * 0.62, gr = g.createRadialGradient(cx, 0, 0, cx, 0, L * 0.55), c = rgbOf(C.a);
+    gr.addColorStop(0, `rgba(${c},${(sp === 'shadow' ? 0.4 : 0.42) * p})`); gr.addColorStop(1, `rgba(${c},0)`);
+    g.fillStyle = gr; g.fillRect(cx - L * 0.6, -L * 0.6, L * 1.2, L * 1.2);
+    g.restore();
+  }
+  function bolt(g, x0, y0, x1, y1, jag, rnd, n = 6) { g.beginPath(); g.moveTo(x0, y0); for (let i = 1; i < n; i++) { const k = i / n; g.lineTo(lerp(x0, x1, k) + (rnd() - 0.5) * jag, lerp(y0, y1, k) + (rnd() - 0.5) * jag); } g.lineTo(x1, y1); }
+  function spiritOver(g, w, L, t, sp) {
+    const C = SPIRIT_ART[sp], bowy = isBowType(w), s = Math.max(1, L * 0.012), ca = rgbOf(C.a), cb = rgbOf(C.b);
+    g.save(); g.lineCap = 'round';
+    // the shimmer: a bright band running from the grip to the tip, again and again
+    const sk = (t * 0.7) % 1.4; if (sk < 1) {
+      const [px, py] = along(w, L, sk), r = L * 0.16, gr = g.createRadialGradient(px, py, 0, px, py, r);
+      gr.addColorStop(0, sp === 'null' ? 'rgba(200,150,255,0.55)' : `rgba(${cb},0.75)`); gr.addColorStop(1, `rgba(${ca},0)`);
+      g.globalCompositeOperation = 'lighter'; g.fillStyle = gr; g.fillRect(px - r, py - r, r * 2, r * 2); g.globalCompositeOperation = 'source-over';
+    }
+    const N = sp === 'null' ? 10 : 12, side = (i) => (i % 2 ? 1 : -1);
+    for (let i = 0; i < N; i++) {
+      const ph = ((t * (0.55 + (i % 4) * 0.12) + i * 0.618) % 1), [bx, by] = along(w, L, ((i * 0.37) % 1) * 0.92 + 0.04);
+      // the drift direction: off the edge for blades (frame y), outwards for bows (frame x)
+      const off = (d) => (bowy ? [bx + d, by] : [bx, by + d]);
+      const fade = Math.sin(ph * Math.PI);
+      if (sp === 'fire') { const [x, y] = off(-ph * L * 0.22 * 1); g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(255,${150 + 90 * (1 - ph) | 0},40,${0.9 * fade})`; g.beginPath(); g.arc(x + Math.sin(t * 7 + i) * s * 2, y, s * (2.2 - ph * 1.4), 0, 7); g.fill(); }
+      else if (sp === 'water') { const [x, y] = off(ph * ph * L * 0.3 * side(i) + side(i) * s * 2); g.fillStyle = `rgba(${ca},${0.85 * fade})`; const r = s * 1.6; g.beginPath(); g.moveTo(x, y - r * 2 * side(i)); g.quadraticCurveTo(x + r, y, x, y + r * 0.3 * side(i)); g.quadraticCurveTo(x - r, y, x, y - r * 2 * side(i)); g.fill(); g.fillStyle = `rgba(255,255,255,${0.7 * fade})`; g.beginPath(); g.arc(x - r * 0.3, y, r * 0.3, 0, 7); g.fill(); }
+      else if (sp === 'rock') { const a = t * 1.6 + i * 1.3, [x, y] = off(Math.sin(a) * L * 0.09); g.fillStyle = `rgba(${i % 3 ? ca : cb},${0.9 * fade + 0.1})`; g.beginPath(); for (let k = 0; k < 5; k++) { const an = k * 1.26 + i, rr2 = s * (1.6 + (k % 2) * 0.7); g.lineTo(x + Math.cos(an) * rr2, y + Math.sin(an) * rr2); } g.closePath(); g.fill(); }
+      else if (sp === 'wind') { const [x, y] = off(side(i) * (s * 3 + ph * L * 0.1)); g.strokeStyle = `rgba(${ca},${0.7 * fade})`; g.lineWidth = s * 0.9; g.beginPath(); if (bowy) g.arc(x, y, L * 0.05, -1 + ph * 4, 0.6 + ph * 4); else g.arc(x, y, L * 0.05, 2 + ph * 4, 3.6 + ph * 4); g.stroke(); }
+      else if (sp === 'ice') { const [x, y] = off(side(i) * ph * L * 0.12); g.strokeStyle = `rgba(${cb},${0.95 * fade})`; g.lineWidth = s * 0.6; const r = s * 2.2; for (let k = 0; k < 3; k++) { const an = k * Math.PI / 3 + t; g.beginPath(); g.moveTo(x - Math.cos(an) * r, y - Math.sin(an) * r); g.lineTo(x + Math.cos(an) * r, y + Math.sin(an) * r); g.stroke(); } }
+      else if (sp === 'lightning') { if ((Math.floor(t * 12) + i) % 3) continue; const rnd = seeded(i + ':' + Math.floor(t * 12)), [x0, y0] = along(w, L, rnd() * 0.9), [x1, y1] = along(w, L, Math.min(1, rnd() * 0.9 + 0.12)); g.globalCompositeOperation = 'lighter'; g.strokeStyle = `rgba(${ca},0.9)`; g.lineWidth = s * 1.2; bolt(g, x0, y0, x1 + (bowy ? side(i) * L * 0.06 : 0), y1 + (bowy ? 0 : side(i) * L * 0.06), L * 0.05, rnd); g.stroke(); g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = s * 0.45; g.stroke(); }
+      else if (sp === 'nature') { const [x, y] = off(side(i) * ph * L * 0.16); g.save(); g.translate(x, y); g.rotate(t * 2 + i); g.fillStyle = `rgba(${i % 2 ? ca : cb},${0.9 * fade})`; g.beginPath(); g.ellipse(0, 0, s * 2.6, s * 1.1, 0, 0, 7); g.fill(); g.restore(); }
+      else if (sp === 'shadow') { const [x, y] = off(-ph * L * 0.2); g.fillStyle = `rgba(30,8,50,${0.8 * fade})`; g.beginPath(); g.arc(x + Math.sin(t * 5 + i) * s * 2, y, s * (2.6 - ph * 1.2), 0, 7); g.fill(); g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(${ca},${0.5 * fade})`; g.beginPath(); g.arc(x + Math.sin(t * 5 + i) * s * 2, y, s * (1.2 - ph * 0.6), 0, 7); g.fill(); g.globalCompositeOperation = 'source-over'; }
+      else if (sp === 'light') { const [x, y] = off(side(i) * (s * 2 + ph * L * 0.1)); g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(255,240,170,${fade})`; const r = s * 2.4 * fade; g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r * 0.25, y - r * 0.25); g.lineTo(x + r, y); g.lineTo(x + r * 0.25, y + r * 0.25); g.lineTo(x, y + r); g.lineTo(x - r * 0.25, y + r * 0.25); g.lineTo(x - r, y); g.lineTo(x - r * 0.25, y - r * 0.25); g.closePath(); g.fill(); }
+      else if (sp === 'null') { // dark lightning: black-cored bolts with violet edges, crawling and leaping off the blade
+        if ((Math.floor(t * 14) + i) % 2) continue; const rnd = seeded('n' + i + ':' + Math.floor(t * 14)), [x0, y0] = along(w, L, rnd()), d = (rnd() - 0.5) * L * 0.5;
+        const x1 = bowy ? x0 + d : x0 + (rnd() - 0.5) * L * 0.25, y1 = bowy ? y0 + (rnd() - 0.5) * L * 0.25 : y0 + d;
+        bolt(g, x0, y0, x1, y1, L * 0.06, rnd, 7); g.globalCompositeOperation = 'lighter'; g.strokeStyle = 'rgba(150,80,255,0.85)'; g.lineWidth = s * 2.4; g.stroke(); g.globalCompositeOperation = 'source-over'; g.strokeStyle = 'rgba(5,0,10,0.95)'; g.lineWidth = s * 1.0; g.stroke();
+      }
+      g.globalCompositeOperation = 'source-over';
+    }
+    g.restore();
+  }
   function weapon(g, w, x, y, L, ang, o = {}) {
+    if (!w) return;
+    const sp = spiritOf(w);
+    if (!sp || o.noSpirit || !isFinished(o)) return weaponBase(g, w, x, y, L, ang, o);
+    if (sp === 'null' && !/^void/.test(w.mat || '')) w = { ...w, mat: isBowType(w) ? 'voidwood' : 'voidsteel', paint: 'night' };
+    const t = o.t != null ? o.t : performance.now() / 1000;
+    g.save(); g.translate(x, y); g.rotate(ang || 0); spiritAura(g, w, L, t, sp); g.restore();
+    weaponBase(g, w, x, y, L, ang, o);
+    if (o.still) return; // a still picture (icons): the aura only
+    g.save(); g.translate(x, y); g.rotate(ang || 0); spiritOver(g, w, L, t, sp); g.restore();
+  }
+  function weaponBase(g, w, x, y, L, ang, o = {}) {
     if (!w) return;
     const F = flawsOf(w, o), rnd = seeded((w.id || '') + w.type + (w.mat || '') + JSON.stringify(o.scores || w.scores || {})), tilt = F ? F.tilt * 0.32 * (rnd() < 0.5 ? -1 : 1) : 0;
     // a part fitted crooked: drawn rotated about where it seats
@@ -212,8 +287,9 @@
   const cache = new Map();
   function icon(w, size = 96, o = {}) {
     if (!w) return '';
-    const key = [w.type, w.mat, w.grip, w.gem, w.paint || '', size, o.stage || '', o.hot ? 1 : 0, w.legend || '', w.twin || '', w.id || '', JSON.stringify(o.scores || w.scores || '')].join('|');
+    const key = [w.type, w.mat, w.grip, w.gem, w.paint || '', size, o.stage || '', o.hot ? 1 : 0, w.legend || '', w.twin || '', w.id || '', spiritOf(w) || '', JSON.stringify(o.scores || w.scores || '')].join('|');
     if (cache.has(key)) return cache.get(key);
+    o = { ...o, still: true, t: 0.6 }; // a spirit weapon's icon: its aura, no moving particles
     const c = document.createElement('canvas'), d = 2; c.width = c.height = size * d;
     const g = c.getContext('2d'); g.scale(d, d);
     if (o.stage === 'ingot') weapon(g, w, size / 2, size / 2, size * 0.9, 0, o); // a bar of metal lies flat
@@ -540,5 +616,5 @@
     },
   };
   const isBow = (w) => !!w && (w.type === 'shortbow' || w.type === 'longbow');
-  window.FORGE_ART = { weapon, icon, monster, anvil, furnace, sparks, forgemaster, isBow, shade, ORE, GEM, GRIP, WOOD, PAINT, props: P };
+  window.FORGE_ART = { weapon, icon, monster, anvil, furnace, sparks, forgemaster, isBow, shade, ORE, GEM, GRIP, WOOD, PAINT, props: P, SPIRIT_ART, spiritOf };
 })();

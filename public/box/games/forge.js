@@ -377,20 +377,35 @@
   // ---------------- the Masterwork ceremony ----------------
   // The Guild interrupts the broadcast: spotlights sweep, the weapon turns a slow 360° on a plinth so every
   // angle shows, and the herald names the smith who made it.
-  const MW_LEN = 11;
+  // A Masterwork that awakens a spirit (60%) gets 4 s more: it trembles on the plinth, shakes harder and
+  // harder, bursts in a flash of its element and turns on as a spirit weapon (a Null Spirit: the hall goes
+  // dark, the blade turns black and dark lightning splits the screen).
+  const MW_LEN = 11, AWAKE_AT = 3.0, AWAKE_POP = 5.4, AWAKE_EXTRA = 4;
   function ceremony(cv) {
     const q = TV.mwq || []; let M = TV.mw;
     if (!M && q.length) { M = TV.mw = q.shift(); M.t0 = performance.now(); M.img = null; try { BOX.sfx && BOX.sfx('chime'); } catch (e) {} }
     if (!M) { if (cv.style.display !== 'none') cv.style.display = 'none'; return; }
-    const t = (performance.now() - M.t0) / 1000; if (t > MW_LEN) { TV.mw = null; return; }
+    const sp = FA().spiritOf ? FA().spiritOf(M.w) : null, SPA = sp ? FA().SPIRIT_ART[sp] : null, SPI = sp && M.w.spirit && M.w.spirit.name ? M.w.spirit : null, D = sp ? AWAKE_EXTRA : 0, LEN = MW_LEN + D;
+    const t = (performance.now() - M.t0) / 1000; if (t > LEN) { TV.mw = null; return; }
     cv.style.display = 'block';
     const W = cv.clientWidth, H = cv.clientHeight, d = Math.min(1.5, window.devicePixelRatio || 1); if (!W || !H) return;
     if (cv.width !== Math.round(W * d) || cv.height !== Math.round(H * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
     const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
-    const fade = Math.min(1, t / 0.6) * Math.min(1, (MW_LEN - t) / 0.7), E = (k) => 1 - Math.pow(1 - Math.max(0, Math.min(1, k)), 3);
+    const fade = Math.min(1, t / 0.6) * Math.min(1, (LEN - t) / 0.7), E = (k) => 1 - Math.pow(1 - Math.max(0, Math.min(1, k)), 3);
+    const awake = !!sp && t >= AWAKE_POP, shakeK = sp && t >= AWAKE_AT && t < AWAKE_POP ? Math.pow((t - AWAKE_AT) / (AWAKE_POP - AWAKE_AT), 2) : 0, popK = awake ? Math.max(0, 1 - (t - AWAKE_POP) / 0.8) : 0;
+    const voidy = sp === 'null', ac = SPA ? SPA.a : '#ffd23f', acRgb = (() => { const n = parseInt(ac.slice(1), 16); return `${n >> 16},${(n >> 8) & 255},${n & 255}`; })();
+    if (popK > 0.9 && !M.popped) { M.popped = true; try { BOX.sfx && BOX.sfx(voidy ? 'boom' : 'win'); } catch (e) {} }
     g.globalAlpha = fade;
+    // the whole hall shakes as the spirit wakes, and once more as it bursts out
+    const quake = shakeK * 0.012 + popK * 0.02; if (quake) g.translate(Math.sin(t * 73) * W * quake, Math.cos(t * 61) * H * quake);
     // the hall: a deep backdrop, banners, sweeping spotlights
-    const bg = g.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H * 0.45, W * 0.75); bg.addColorStop(0, '#3a1a10'); bg.addColorStop(0.6, '#140806'); bg.addColorStop(1, '#050202'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    const bg = g.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H * 0.45, W * 0.75); bg.addColorStop(0, '#3a1a10'); bg.addColorStop(0.6, '#140806'); bg.addColorStop(1, '#050202'); g.fillStyle = bg; g.fillRect(-W * 0.05, -H * 0.05, W * 1.1, H * 1.1);
+    if (awake) { // the hall takes on the spirit's colour (the Null Spirit: it goes dark)
+      const k = Math.min(1, (t - AWAKE_POP) / 0.6), tg = g.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H * 0.45, W * 0.7);
+      if (voidy) { tg.addColorStop(0, `rgba(40,10,70,${0.85 * k})`); tg.addColorStop(1, `rgba(0,0,0,${0.9 * k})`); }
+      else { tg.addColorStop(0, `rgba(${acRgb},${0.3 * k})`); tg.addColorStop(1, 'rgba(0,0,0,0)'); }
+      g.fillStyle = tg; g.fillRect(-W * 0.05, -H * 0.05, W * 1.1, H * 1.1);
+    }
     for (const side of [-1, 1]) for (let i = 0; i < 2; i++) {
       const bx = W / 2 + side * W * (0.3 + i * 0.12), bw = W * 0.07, bh = H * (0.55 - i * 0.08) * E(t / 1.2);
       g.fillStyle = i ? '#6a0f14' : '#8a1418'; g.beginPath(); g.moveTo(bx - bw / 2, 0); g.lineTo(bx + bw / 2, 0); g.lineTo(bx + bw / 2, bh); g.lineTo(bx, bh - bw * 0.4); g.lineTo(bx - bw / 2, bh); g.closePath(); g.fill();
@@ -408,13 +423,22 @@
     g.fillStyle = '#2a1a12'; g.beginPath(); g.ellipse(cx, py + H * 0.04, W * 0.13, H * 0.035, 0, 0, 7); g.fill();
     g.fillStyle = '#4a3020'; g.fillRect(cx - W * 0.12, py - H * 0.01, W * 0.24, H * 0.05);
     g.fillStyle = '#6a4a30'; g.beginPath(); g.ellipse(cx, py - H * 0.01, W * 0.12, H * 0.03, 0, 0, 7); g.fill();
-    const glow = g.createRadialGradient(cx, py - H * 0.28, 0, cx, py - H * 0.28, H * 0.35); glow.addColorStop(0, 'rgba(255,210,90,0.45)'); glow.addColorStop(1, 'rgba(255,210,90,0)'); g.fillStyle = glow; g.fillRect(cx - H * 0.4, py - H * 0.65, H * 0.8, H * 0.7);
-    const L = H * 0.44;
-    if (!M.img) { const c = document.createElement('canvas'), bow = FA().isBow(M.w); c.width = Math.round(L * (bow ? 0.6 : 0.5)); c.height = Math.round(L * 1.05); const cg = c.getContext('2d');
-      cg.translate(c.width / 2, c.height - L * 0.03); if (bow) { cg.translate(-L * 0.1, -L * 0.5); FA().weapon(cg, M.w, 0, 0, L * 0.95, 0, {}); } else FA().weapon(cg, M.w, 0, 0, L, -Math.PI / 2, {}); M.img = c; }
-    const spinK = E((t - 0.8) / 1.2), th = t * 1.25, cs = Math.cos(th), sx = Math.max(0.04, Math.abs(cs)), rise = (1 - spinK) * H * 0.25;
-    const img = M.img, iw = img.width, ih = img.height, by = py - H * 0.02 + rise;
+    const glowA = 0.45 + shakeK * 0.4 + popK * 0.5, glowC = sp && (awake || shakeK > 0) ? (voidy && !awake ? '200,120,255' : acRgb) : '255,210,90';
+    const glow = g.createRadialGradient(cx, py - H * 0.28, 0, cx, py - H * 0.28, H * (0.35 + shakeK * 0.1 + popK * 0.3)); glow.addColorStop(0, `rgba(${glowC},${Math.min(1, glowA)})`); glow.addColorStop(1, `rgba(${glowC},0)`); g.fillStyle = glow; g.fillRect(cx - H * 0.8, py - H, H * 1.6, H * 1.2);
+    const L = H * 0.44, bow = FA().isBow(M.w);
+    // the weapon is redrawn every frame (a spirit weapon's sparks move), then turned on the plinth
+    if (!M.img) { const c = document.createElement('canvas'); c.width = Math.round(L * (sp ? 1.25 : bow ? 0.6 : 0.5)); c.height = Math.round(L * 1.12); M.img = c; M.drawn = false; }
+    if (!M.drawn || sp) {
+      const c = M.img, cg = c.getContext('2d'); cg.setTransform(1, 0, 0, 1, 0, 0); cg.clearRect(0, 0, c.width, c.height);
+      const o = awake ? { t } : { noSpirit: true };
+      cg.translate(c.width / 2, c.height - L * 0.06); if (bow) { cg.translate(-L * 0.1, -L * 0.5); FA().weapon(cg, M.w, 0, 0, L * 0.95, 0, o); } else FA().weapon(cg, M.w, 0, 0, L, -Math.PI / 2, o);
+      M.drawn = true;
+    }
+    const spinK = E((t - 0.8) / 1.2), th = t * 1.25 + (awake ? (t - AWAKE_POP) * 0.6 : 0), cs = Math.cos(th), sx = Math.max(0.04, Math.abs(cs)), rise = (1 - spinK) * H * 0.25;
+    const img = M.img, iw = img.width, ih = img.height, by = py - H * 0.02 + rise - shakeK * H * 0.04 - (awake ? Math.min(1, (t - AWAKE_POP) / 0.5) * H * 0.04 : 0);
     g.save(); g.globalAlpha = fade * spinK;
+    // trembling: the weapon jitters on the plinth, harder and harder
+    if (shakeK) { g.translate(Math.sin(t * 95) * W * 0.008 * shakeK, Math.cos(t * 83) * H * 0.006 * shakeK); }
     for (let k = 5; k >= 0; k--) { // a little thickness: darker copies behind as it turns edge-on
       g.save(); g.translate(cx + Math.sin(th) * k * 1.2, by); g.scale(sx * (cs < 0 ? -1 : 1), 1); g.filter = k ? 'brightness(0.35)' : `brightness(${0.75 + 0.45 * sx})`; g.drawImage(img, -iw / 2, -ih, iw, ih); g.restore();
     }
@@ -422,31 +446,62 @@
     // a glint that runs up the blade when it faces us
     if (sx > 0.85) { g.save(); g.globalCompositeOperation = 'lighter'; const gy = by - ih * ((t * 0.9) % 1); const gl = g.createRadialGradient(cx, gy, 0, cx, gy, W * 0.03); gl.addColorStop(0, 'rgba(255,255,255,0.9)'); gl.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gl; g.fillRect(cx - W * 0.04, gy - W * 0.04, W * 0.08, W * 0.08); g.restore(); }
     g.restore();
-    // sparkles
+    // sparkles (the spirit's colour once it wakes)
     g.save(); g.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 26; i++) { const a = i * 2.4 + t * 0.6, r = W * (0.1 + (i % 5) * 0.03), x = cx + Math.cos(a) * r, y = py - H * 0.3 + Math.sin(a * 1.3) * H * 0.25, tw = 0.5 + 0.5 * Math.sin(t * 5 + i); g.fillStyle = `rgba(255,220,120,${0.7 * tw})`; g.beginPath(); g.arc(x, y, 2 + tw * 2.5, 0, 7); g.fill(); }
+    const spark = awake ? (voidy ? '170,100,255' : acRgb) : '255,220,120';
+    for (let i = 0; i < 26; i++) { const a = i * 2.4 + t * 0.6, r = W * (0.1 + (i % 5) * 0.03), x = cx + Math.cos(a) * r, y = py - H * 0.3 + Math.sin(a * 1.3) * H * 0.25, tw = 0.5 + 0.5 * Math.sin(t * 5 + i); g.fillStyle = `rgba(${spark},${0.7 * tw})`; g.beginPath(); g.arc(x, y, 2 + tw * 2.5, 0, 7); g.fill(); }
+    // waking: motes of the element stream in from all sides and gather into the weapon
+    if (shakeK > 0) for (let i = 0; i < 40; i++) {
+      const k = ((t - AWAKE_AT) * (0.5 + (i % 5) * 0.12) + i * 0.13) % 1, a = i * 2.39, r = W * 0.45 * (1 - k), x = cx + Math.cos(a) * r, y = py - H * 0.28 + Math.sin(a) * r * 0.7;
+      g.fillStyle = voidy ? `rgba(150,80,255,${0.8 * k})` : `rgba(${acRgb},${0.9 * k})`; g.beginPath(); g.arc(x, y, 2 + 4 * k * shakeK, 0, 7); g.fill();
+    }
     g.restore();
+    // the burst: a flash and a ring of the element (the Null Spirit: darkness swallows the light first)
+    if (sp && t >= AWAKE_POP - 0.15 && t < AWAKE_POP + 1.2) {
+      const a = t - AWAKE_POP;
+      if (voidy) { g.fillStyle = `rgba(0,0,0,${a < 0 ? 0.9 : Math.max(0, 0.9 - a * 1.2)})`; g.fillRect(-W * 0.05, -H * 0.05, W * 1.1, H * 1.1); }
+      else if (a >= 0) { g.fillStyle = `rgba(255,255,255,${Math.max(0, 0.85 - a * 1.6)})`; g.fillRect(-W * 0.05, -H * 0.05, W * 1.1, H * 1.1); }
+      if (a >= 0) { g.save(); g.globalCompositeOperation = 'lighter'; g.strokeStyle = voidy ? `rgba(150,70,255,${Math.max(0, 1 - a)})` : `rgba(${acRgb},${Math.max(0, 1 - a)})`; g.lineWidth = H * 0.03 * (1 - a * 0.7); g.beginPath(); g.ellipse(cx, py - H * 0.28, W * 0.6 * E(a / 1.2), H * 0.45 * E(a / 1.2), 0, 0, 7); g.stroke(); g.restore(); }
+    }
+    // the Null Spirit: dark lightning splits the hall again and again
+    if (voidy && awake) {
+      const fr = Math.floor(t * 7); if (fr % 3 !== 2) {
+        let h = fr * 2654435761 >>> 0; const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0; h ^= h >>> 13; return (h >>> 0) / 4294967296; };
+        for (let b = 0; b < 2; b++) { let x = W * (0.15 + 0.7 * rnd()), y = 0; g.beginPath(); g.moveTo(x, y); const tx = cx + (rnd() - 0.5) * W * 0.1, ty = py - H * 0.3; for (let i = 1; i <= 9; i++) { x = x + (tx - x) / (10 - i) + (rnd() - 0.5) * W * 0.06; y = ty * i / 9; g.lineTo(x, y); }
+          g.save(); g.globalCompositeOperation = 'lighter'; g.strokeStyle = 'rgba(150,80,255,0.75)'; g.lineWidth = 9; g.stroke(); g.restore(); g.strokeStyle = 'rgba(0,0,0,0.95)'; g.lineWidth = 3.5; g.stroke(); }
+      }
+    }
     // the herald's words
     const txt = (s, x, y, size, col, k, font = "'Lilita One', sans-serif") => { if (k <= 0) return; g.save(); g.globalAlpha = fade * Math.min(1, k); g.font = `400 ${Math.round(size)}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = size * 0.14; g.strokeStyle = '#1a0806'; g.strokeText(s, x, y); g.fillStyle = col; g.fillText(s, x, y); g.restore(); };
     txt('⚜️ HEAR YE, HEAR YE! THE GUILD OF THE ANVIL PRESENTS ⚜️', W / 2, H * 0.07, H * 0.035, '#ffe8b0', (t - 0.4) / 0.5);
     txt('A MASTERWORK', W / 2, H * 0.15, H * 0.085 * (1 + 0.15 * Math.max(0, 1 - (t - 1) / 0.3)), '#ffd23f', (t - 1) / 0.3);
     txt('“' + clean(M.w.name || '') + '”', W / 2, H * 0.24, H * 0.05, '#fff3d6', (t - 2) / 0.5);
     txt('★★★★★', W / 2, H * 0.31, H * 0.06, '#ffc94a', (t - 2.6) / 0.4);
-    // the smith steps up beside it
-    const sk = E((t - 3.2) / 0.8), sxp = W * 0.22 - (1 - sk) * W * 0.3;
+    // the spirit's name
+    // (beside the weapon, on the right, so the blade stays clear)
+    if (sp && t >= AWAKE_AT && !awake) txt('Something stirs inside it…', W / 2, H * 0.37, H * 0.032, '#e8d8c0', (t - AWAKE_AT) / 0.5, "'Fredoka', sans-serif");
+    if (awake) {
+      txt(voidy ? '⚠️ MYTHIC ⚠️' : 'IT AWAKENS!', W * 0.79, H * 0.36, H * 0.042, voidy ? '#c9a0ff' : '#fff', (t - AWAKE_POP) / 0.3);
+      txt(`${SPI ? SPI.icon + ' ' : ''}${(SPI ? SPI.name : sp).toUpperCase()}`, W * 0.79, H * 0.43, H * 0.058 * (1 + 0.25 * popK), voidy ? '#b47aff' : ac, (t - AWAKE_POP - 0.2) / 0.3);
+    }
+    // the smith steps up beside it (after the awakening, if there is one)
+    const T0 = t - D, sk = E((T0 - 3.2) / 0.8), sxp = W * 0.22 - (1 - sk) * W * 0.3;
     if (sk > 0 && window.FORGE_WAR) { g.save(); g.globalAlpha = fade * sk; FORGE_WAR.leader(g, { id: M.smith, name: M.name }, sxp, py + H * 0.04, H * 0.3, { t: t, mood: 'grin', facing: 1 }); g.restore(); }
-    txt('FORGED BY', sxp, py + H * 0.1, H * 0.03, '#e8d8c0', (t - 3.6) / 0.4, "'Fredoka', sans-serif");
-    txt(clean(M.name || 'a smith'), sxp, py + H * 0.16, H * 0.06, '#ffd23f', (t - 3.8) / 0.4);
-    // perks and who it was made for, on the right
+    txt('FORGED BY', sxp, py + H * 0.1, H * 0.03, '#e8d8c0', (T0 - 3.6) / 0.4, "'Fredoka', sans-serif");
+    txt(clean(M.name || 'a smith'), sxp, py + H * 0.16, H * 0.06, '#ffd23f', (T0 - 3.8) / 0.4);
+    // perks, the spirit's power and who it was made for, on the right
     const P = M.perkInfo || {}, by2 = {}; for (const k of Object.keys(P)) by2[P[k].key] = P[k];
     const perks = (M.w.perks || []).map((k) => by2[k]).filter(Boolean);
-    let ry = H * 0.48; const rx = W * 0.79;
-    txt(`💪 ${M.w.power}   ⚡ ${M.w.speed}   🛡️ ${M.w.guard}`, rx, ry, H * 0.038, '#fff', (t - 4.6) / 0.4, "'Fredoka', sans-serif"); ry += H * 0.07;
-    perks.forEach((p, i) => { txt(`${p.icon} ${p.name}`, rx, ry, H * 0.034, '#ffe066', (t - 5.2 - i * 0.3) / 0.4, "'Fredoka', sans-serif"); ry += H * 0.055; });
-    if (M.for) txt(`for ${clean(M.for)}`, rx, ry + H * 0.02, H * 0.032, '#e8d8c0', (t - 6) / 0.4, "'Fredoka', sans-serif");
-    txt('Let the realm remember this name!', W / 2, H * 0.95, H * 0.035, '#ffe8b0', (t - 6.8) / 0.6);
+    let ry = H * 0.52; const rx = W * 0.79;
+    txt(`💪 ${M.w.power}   ⚡ ${M.w.speed}   🛡️ ${M.w.guard}`, rx, ry, H * 0.038, '#fff', (T0 - 4.6) / 0.4, "'Fredoka', sans-serif"); ry += H * 0.07;
+    if (SPI && SPI.about) { const words = String(SPI.about).split(' '), lines = ['']; for (const wd of words) { if ((lines[lines.length - 1] + ' ' + wd).length > 34) lines.push(wd); else lines[lines.length - 1] = (lines[lines.length - 1] + ' ' + wd).trim(); } lines.forEach((ln, i) => { txt(ln, rx, ry, H * 0.028, voidy ? '#d8b8ff' : '#fff3d6', (T0 - 4.9) / 0.4, "'Fredoka', sans-serif"); ry += H * 0.04; }); ry += H * 0.015; }
+    perks.forEach((p, i) => { txt(`${p.icon} ${p.name}`, rx, ry, H * 0.034, '#ffe066', (T0 - 5.2 - i * 0.3) / 0.4, "'Fredoka', sans-serif"); ry += H * 0.055; });
+    if (M.for) txt(`for ${clean(M.for)}`, rx, ry + H * 0.02, H * 0.032, '#e8d8c0', (T0 - 6) / 0.4, "'Fredoka', sans-serif");
+    txt('Let the realm remember this name!', W / 2, H * 0.95, H * 0.035, '#ffe8b0', (T0 - 6.8) / 0.6);
     g.globalAlpha = 1;
   }
+  // (temporary) the spirit test page plays the ceremony on any canvas: FORGE_CEREMONY.play(m), .draw(cv)
+  window.FORGE_CEREMONY = { play(m) { TV.mwq = [m]; TV.mw = null; }, draw: ceremony };
 
   // ======================= the phone =======================
   const PH = { tab: 'forge', ore: null, grip: 'leather', gem: '', v: null, ctx: null, el: null, busy: false, sig: '', toolFor: { smelt: 'bellows', pour: 'ladle', hammer: 'hammer', quench: 'tongs', grind: 'whetstone' } };
@@ -458,8 +513,9 @@
   // a weapon's perks (from perfect steps), as small tags
   function perkTags(v, w) {
     const P = (v && v.perkInfo) || {}, by = {}; for (const k of Object.keys(P)) by[P[k].key] = P[k];
-    const list = (w.perks || []).map((k) => by[k]).filter(Boolean);
-    return list.length ? `<div class="fg-perks">${list.map((p) => `<span title="${esc(p.about)}">${p.icon} ${esc(p.name)}</span>`).join('')}</div>` : '';
+    const list = (w.perks || []).map((k) => by[k]).filter(Boolean), S = w.spirit && w.spirit.name ? w.spirit : null;
+    const sp = S ? `<span class="fg-spirit${S.mythic ? ' mythic' : ''}" style="--sp:${esc(S.color || '#fff')}" title="${esc(S.about || '')}">${S.icon} ${esc(S.name)}</span>` : '';
+    return list.length || sp ? `<div class="fg-perks">${sp}${list.map((p) => `<span title="${esc(p.about)}">${p.icon} ${esc(p.name)}</span>`).join('')}</div>` : '';
   }
   const phHeader = (v) => `<div class="fg-ph-top"><span class="fg-coins">🪙 ${v.me.coins}</span><span>⭐ ${v.me.points}</span><span>#${v.me.rank || '–'} of ${v.me.of}</span><span class="fg-ph-clock">${v.endsIn ? timer(v.endsIn) : ''}</span></div>`;
   function forgeBody(v) {

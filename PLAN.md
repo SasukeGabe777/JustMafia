@@ -1,5 +1,16 @@
 # Mafia Town: expansion plan
 
+## December 11, 2026 - JustForge: quality matters more; Masterworks awaken spirit weapons (branch claude/forge-spirits)
+
+Problem (playtest): a badly forged weapon of a later order (and a later Career stop) beat a great one from earlier: power was base × material × (0.45 + 0.9 q), so quality only stretched power 3× while each order's base roughly doubles.
+
+Done:
+- Quality curve (`box/games/forge.js` `qPow`/`qGuard`): power × (0.2 + 1.2 q^1.5) (q 0.3 → 0.4×, 0.7 → 0.9×, 0.95 → 1.3×); guard × (0.45 + 0.6 toughness). Every order's fair wave (`refFor`, Career's too) uses the same curve, so a fair (q 70) squad is still even; better smiths win more, sloppy ones lose more. A botched next-order weapon is now weaker than a great one of this order (tested for the 5-weapon set).
+- Spirit weapons (`box/games/forge-battle.js` `SPIRITS`, `rollSpirit`): a Masterwork (5★, not auto-finished) awakens a spirit 60% of the time, weighted so the stronger ones are rarer: 🔥 Ember (burn), 🌊 Tide (heals the wielder), 🪨 Stone (+40% guard, stuns), 🌪️ Gale (strikes twice), ❄️ Frost (halves a foe's next blow), ⚡ Storm (arcs to the next foe), 🌿 Grove (heals the squad), 🌑 Shade (more, deadlier crits), ✨ Dawn (+40% vs big/bosses); power ×1.15. 🕳️ Null Spirit (mythic, 1% of Masterworks): black voidsteel with dark lightning, power ×6, guard ×3, speed ×1.2; Void Rend: every strike hits the whole wave for 60% and can unmake a non-boss monster (20%).
+- Look (`public/box/games/forge-art.js`): an aura, a shimmer running along the weapon and the element's particles (embers, droplets, pebbles, wind streaks, flakes, sparks, leaves, dark embers, glints; Null: dark lightning) wherever it's drawn (battles, ceremony); icons get the aura. Battles (`forge-war.js`): hits burst in the element's colour, burns/zaps/stuns/heals/Void Rend float up, lightning arcs between fighters. Phone weapon cards: a shimmering spirit tag. Ceremony (`public/box/games/forge.js`): +4 s for a spirit: "Something stirs inside it…", the weapon trembles harder and harder, motes stream in, a flash and a ring of the element (Null: darkness, then dark lightning splits the hall), "IT AWAKENS!" and the spirit's name and effect.
+- TEMPORARY test page: `/box/forge-spirit-lab.html` (data from `node tools/forge-spirit-lab.js` → `public/box/forge-spirit-lab.json`; `FORGE_CEREMONY` in public forge.js is only for it). Remove all four once the looks are approved.
+- Validation: 42 JustForge tests (new: the quality curve, spirit odds over 60,000 rolls, each element's battle effect, a Masterwork awakening end to end); `test-box-kit` passes; headless Edge shots of the lab (fire, water, lightning, null) and the ceremony (stir, shake, burst, awake) with no page errors. One older test pinned against random sabotage (it depended on the rng sequence). Not yet seen on a real TV.
+
 ## December 11, 2026 - Phone lock: every game plays like an app in the browser (branch claude/phone-lock)
 
 Problem: on phones a swipe in a game (JustRaiseDucks mini-games and others) moved the page itself: scroll, bounce, pull-to-refresh, zoom. JustZombies got around it by asking players to add a Home Screen app.

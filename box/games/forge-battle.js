@@ -53,6 +53,34 @@ const traitVs = (M, type) => { const T = M && TRAITS[M.trait]; return (T && T.vs
 // Boss phases: below half health a boss changes the fight once ('enrage': it hits much harder;
 // 'summon': it calls two of its kind to its side).
 const PHASE = { enrage: { atk: 1.55, text: 'ENRAGED!' }, summon: { adds: 2, text: 'calls for help!' } };
+// Spirit weapons: a Masterwork awakens a random elemental spirit (forge.js finish). Every spirit weapon
+// hits harder (power ×1.15, set when it awakens); each element adds its own effect in battle, played
+// back on the TV as 'elem' events: { t, el, on (a foe, or a squad slot with ally: true), dmg | heal, txt }.
+// w: how often it awakens (the stronger spirits are rarer). The Null Spirit is mythic: 1 Masterwork in
+// 100, it turns the weapon black with dark lightning and multiplies it (power ×6, guard ×3, speed ×1.2);
+// in battle every strike tears through the whole wave and can unmake a monster outright.
+const SPIRITS = {
+  fire: { name: 'Ember Spirit', icon: '🔥', color: '#ff6a2a', w: 22, about: 'Sets foes ablaze: every hit burns for a third more.' },
+  water: { name: 'Tide Spirit', icon: '🌊', color: '#3aa0ff', w: 22, about: 'Every hit washes back over the wielder, healing them.' },
+  rock: { name: 'Stone Spirit', icon: '🪨', color: '#c8955a', w: 18, about: 'Much tougher guard, and hits can stun a foe.' },
+  wind: { name: 'Gale Spirit', icon: '🌪️', color: '#b8ffd8', w: 16, about: 'Fast as the wind: often strikes twice.' },
+  ice: { name: 'Frost Spirit', icon: '❄️', color: '#bff4ff', w: 12, about: 'Hits chill a foe: its next blow is half as hard.' },
+  lightning: { name: 'Storm Spirit', icon: '⚡', color: '#8fd8ff', w: 10, about: 'Lightning arcs from each hit into the next foe.' },
+  nature: { name: 'Grove Spirit', icon: '🌿', color: '#6adf5a', w: 10, about: 'Every hit heals the whole squad a little.' },
+  shadow: { name: 'Shade Spirit', icon: '🌑', color: '#a77aff', w: 6, about: 'Strikes from the dark: more and deadlier crits.' },
+  light: { name: 'Dawn Spirit', icon: '✨', color: '#fff0a0', w: 6, about: 'Holy light: hits big monsters and bosses much harder.' },
+  null: { name: 'Null Spirit', icon: '🕳️', color: '#8a4dff', mythic: true, about: 'MYTHIC. Power ×6. Every strike tears through the whole wave with dark lightning and can unmake a monster.' },
+};
+const SPIRIT_KEYS = Object.keys(SPIRITS);
+const SPIRIT_POWER = 1.15, ROCK_GUARD = 1.4;
+const AWAKEN = 0.6, NULL_CHANCE = 0.01, NULL_MULT = { power: 6, guard: 3, speed: 1.2 };
+// Which spirit a new Masterwork awakens (null: it stays a plain Masterwork). rng: the room's.
+function rollSpirit(rng) {
+  if (rng() < NULL_CHANCE) return 'null';
+  if (rng() >= AWAKEN) return null;
+  const pool = SPIRIT_KEYS.filter((k) => !SPIRITS[k].mythic), tot = pool.reduce((a, k) => a + SPIRITS[k].w, 0);
+  let r = rng() * tot; for (const k of pool) { r -= SPIRITS[k].w; if (r < 0) return k; } return pool[0];
+}
 function simulateLane({ members, mon, escorts = [], tier, stance, D, rng, count, ref }) {
   const squad = members.slice().sort((a, b) => (a.ranged ? 1 : 0) - (b.ranged ? 1 : 0) || (a.kind === 'you' ? -1 : 1)).map((m, i) => ({ ...m, slot: i, hp: 100, dmg: 0, crits: 0, ko: null }));
   const R = ref || { pow: squad.reduce((a, m) => a + m.w.power, 0) / squad.length, guard: 30, ramp: 1 };
@@ -67,26 +95,52 @@ function simulateLane({ members, mon, escorts = [], tier, stance, D, rng, count,
   }
   const ev = []; let t = START;
   const aliveF = () => foes.filter((f) => f.dead == null), aliveS = () => squad.filter((m) => m.ko == null);
+  const pct = (f) => Math.max(0, Math.round(f.hp / f.hp0 * 100));
+  // damage to a monster landing at `at`: it may fall, or a boss may change phase
+  const hurtFoe = (target, d, at) => {
+    target.hp -= d;
+    if (target.hp <= 0) { target.dead = round1(at); ev.push({ t: target.dead, k: 'die', on: foes.indexOf(target) }); }
+    else if (target.phase && !target.phased && target.hp < target.hp0 * 0.5) { // the boss's second phase
+      target.phased = true; const P = PHASE[target.phase]; at = round1(at);
+      if (P.atk) target.atk *= P.atk;
+      if (P.adds) { const A = escorts[0] || target.M; for (let k = 0; k < P.adds; k++) { const hp = target.hp0 * 0.18; foes.push({ key: A.key, name: A.name, big: false, boss: false, esc: true, hp, hp0: hp, dead: null, atk: target.atk * 0.3, M: A, phase: null, from: at }); } }
+      ev.push({ t: at, k: 'phase', on: foes.indexOf(target), kind: target.phase, text: `${target.name} ${P.text}`, adds: P.adds || 0 });
+    }
+  };
+  // a spirit weapon's element, just after its blow lands (at te)
+  function spiritFx(m, sp, target, d, te) {
+    const elem = (o) => ev.push({ t: round1(te), k: 'elem', el: sp, by: m.slot, ...o });
+    const extra = (f, dd, txt) => { if (f.dead != null) return; m.dmg += dd; const i = foes.indexOf(f); hurtFoe(f, dd, te); elem({ on: i, dmg: Math.round(dd), hp: pct(f), ...(txt ? { txt } : {}) }); };
+    if (sp === 'fire') extra(target, d * 0.33, 'BURN');
+    else if (sp === 'lightning') { const next = aliveF().find((f) => f !== target && !(f.from && f.from > te)); if (next) extra(next, d * 0.5, 'ZAP'); else if (target.dead == null) extra(target, d * 0.25, 'ZAP'); }
+    else if (sp === 'wind') { if (target.dead == null && rng() < 0.35) extra(target, d * 0.6, 'TWICE!'); }
+    else if (sp === 'rock') { if (target.dead == null && rng() < 0.25) { target.stun = true; elem({ on: foes.indexOf(target), txt: 'STUNNED' }); } }
+    else if (sp === 'ice') { if (target.dead == null) { target.chill = true; elem({ on: foes.indexOf(target), txt: 'CHILLED' }); } }
+    else if (sp === 'water') { m.hp = Math.min(100, m.hp + 8); elem({ ally: true, on: m.slot, heal: 8, hps: [[m.slot, Math.round(m.hp)]] }); }
+    else if (sp === 'null') { // Void Rend: dark lightning through every other monster; a non-boss may be unmade
+      for (const f of aliveF().filter((x) => x !== target && !(x.from && x.from > te))) extra(f, d * 0.6, 'VOID');
+      if (target.dead == null && !target.boss && rng() < 0.2) extra(target, target.hp + 1, 'UNMADE');
+    }
+    else if (sp === 'nature') { const hs = aliveS().map((s) => { s.hp = Math.min(100, s.hp + 4); return [s.slot, Math.round(s.hp)]; }); elem({ ally: true, all: true, on: m.slot, heal: 4, hps: hs }); }
+  }
   while (t < MAX_T && aliveF().length && aliveS().length) {
     for (const m of aliveS()) { // the squad's turn
       const target = aliveF()[0]; if (!target) break;
-      const crit = rng() < 0.06 + m.w.q / 500;
+      const sp = m.w.spirit ? m.w.spirit.key || m.w.spirit : null;
+      const crit = rng() < 0.06 + m.w.q / 500 + (sp === 'shadow' ? 0.15 : 0);
       const vs = traitVs(target.M, m.w.type);
-      const d = m.w.power * stance.dmg * (m.kind !== 'ally' ? 1.1 : 1) * (0.85 + 0.3 * rng()) * (crit ? 1.7 : 1) * (stance.key === 'counter' && target.big ? 1.15 : 1) * vs * (m.w.perkCrit && crit ? 1.15 : 1);
-      target.hp -= d; m.dmg += d; if (crit) m.crits++;
-      ev.push({ t: round1(t), k: m.ranged ? 'shot' : 'hit', by: m.slot, on: foes.indexOf(target), dmg: Math.round(d), crit, hp: Math.max(0, Math.round(target.hp / target.hp0 * 100)), ...(vs >= 1.2 ? { eff: 'strong' } : vs <= 0.8 ? { eff: 'weak' } : {}) });
-      if (target.hp <= 0) { target.dead = round1(t + IMPACT); ev.push({ t: target.dead, k: 'die', on: foes.indexOf(target) }); }
-      else if (target.phase && !target.phased && target.hp < target.hp0 * 0.5) { // the boss's second phase
-        target.phased = true; const P = PHASE[target.phase], at = round1(t + IMPACT);
-        if (P.atk) target.atk *= P.atk;
-        if (P.adds) { const A = escorts[0] || target.M; for (let k = 0; k < P.adds; k++) { const hp = target.hp0 * 0.18; foes.push({ key: A.key, name: A.name, big: false, boss: false, esc: true, hp, hp0: hp, dead: null, atk: target.atk * 0.3, M: A, phase: null, from: at }); } }
-        ev.push({ t: at, k: 'phase', on: foes.indexOf(target), kind: target.phase, text: `${target.name} ${P.text}`, adds: P.adds || 0 });
-      }
+      const d = m.w.power * stance.dmg * (m.kind !== 'ally' ? 1.1 : 1) * (0.85 + 0.3 * rng()) * (crit ? (sp === 'shadow' ? 2.1 : 1.7) : 1) * (stance.key === 'counter' && target.big ? 1.15 : 1) * vs * (m.w.perkCrit && crit ? 1.15 : 1) * (sp === 'light' && (target.big || target.boss) ? 1.4 : 1);
+      m.dmg += d; if (crit) m.crits++;
+      ev.push({ t: round1(t), k: m.ranged ? 'shot' : 'hit', by: m.slot, on: foes.indexOf(target), dmg: Math.round(d), crit, hp: Math.max(0, Math.round((target.hp - d) / target.hp0 * 100)), ...(vs >= 1.2 ? { eff: 'strong' } : vs <= 0.8 ? { eff: 'weak' } : {}), ...(sp ? { el: sp } : {}) });
+      hurtFoe(target, d, t + IMPACT);
+      if (sp && SPIRITS[sp]) spiritFx(m, sp, target, d, t + IMPACT + 0.3);
       t += ACT;
     }
     for (const f of aliveF()) { // the monsters' turn
       const target = aliveS()[0]; if (!target) break;
-      const d = f.atk * stance.taken * (34 / (34 + target.w.guard)) * (0.75 + 0.5 * rng()) * (target.kind !== 'ally' ? 0.85 : 1);
+      if (f.stun) { f.stun = false; ev.push({ t: round1(t), k: 'elem', el: 'rock', on: foes.indexOf(f), txt: 'STUNNED', skip: true }); t += FOE_ACT * 0.5; continue; } // a Stone Spirit's stun: it loses its turn
+      const d = f.atk * stance.taken * (34 / (34 + target.w.guard)) * (0.75 + 0.5 * rng()) * (target.kind !== 'ally' ? 0.85 : 1) * (f.chill ? 0.5 : 1);
+      f.chill = false;
       target.hp -= d;
       ev.push({ t: round1(t), k: 'bite', by: foes.indexOf(f), on: target.slot, dmg: Math.round(d), hp: Math.max(0, Math.round(target.hp)) });
       if (target.hp <= 0) { target.ko = round1(t + IMPACT); ev.push({ t: target.ko, k: 'ko', on: target.slot }); }
@@ -102,4 +156,4 @@ function simulateLane({ members, mon, escorts = [], tier, stance, D, rng, count,
   };
 }
 
-module.exports = { COMPANIONS, orderPlan, simulateLane, MAX_T, IMPACT, WAVE, TRAITS, PHASE, traitVs };
+module.exports = { COMPANIONS, orderPlan, simulateLane, MAX_T, IMPACT, WAVE, TRAITS, PHASE, traitVs, SPIRITS, SPIRIT_KEYS, SPIRIT_POWER, ROCK_GUARD, AWAKEN, NULL_CHANCE, NULL_MULT, rollSpirit };

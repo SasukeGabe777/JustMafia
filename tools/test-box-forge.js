@@ -70,6 +70,7 @@ test('a weapon with more parts needs a pour per mould', () => {
   const { clock, room } = make(0, { tiers: 5 }); const p = human(room); room.start();
   const g = room.game; g.closeForge(); g.runSiege(); g.siegeResults(); g.nextTier(); // to the Short Sword (2 parts)
   const f = g.smiths.get(p.id); assert.equal(f.cur.type, 'shortsword');
+  f.cur.event = { k: 'none' }; // no random lucky spark (+15 to a step) or jinx in this count (one event per order)
   play(room, clock, p, 'smelt', 50, { mat: 'copper' });
   const a = play(room, clock, p, 'pour', 100); assert.equal(a.part, 1); assert.equal(f.cur.step, 'pour');
   play(room, clock, p, 'pour', 50); assert.equal(f.cur.step, 'hammer'); assert.equal(f.cur.scores.pour, 75);
@@ -414,6 +415,42 @@ test('endless siege: after the last battle the room fights growing waves until i
   const E = room.game.endless; assert(E.done && E.reached === waves.length - 1);
   assert(room.game.awards.some((a) => a.title === 'Last Stand'));
   const off = make(2, { tiers: 5, forgeTime: 120, tourney: false, endless: false }, 2); off.room.start(); const ph = new Set(); run(off.room, off.clock, (g) => { ph.add(g.phase); return g.phase === 'over'; }); assert(!ph.has('endlessIntro'), 'off means off');
+});
+
+test('quality matters: a botched weapon of the next order is weaker than a great one of this order', () => {
+  const S = (q) => ({ smelt: q, pour: q, hammer: q, quench: q, grind: q, fit: q, carve: q, bend: q, string: q });
+  const P = (type, q) => X.Forge.make(type, X.WEAPON[type].kind === 'bow' ? 'pine' : 'copper', S(q), 'leather', null).power;
+  const seq = X.TIER_SETS[5];
+  for (let i = 1; i < seq.length; i++) assert(P(seq[i], 30) < P(seq[i - 1], 95), `${seq[i]} at 30 (${P(seq[i], 30)}) < ${seq[i - 1]} at 95 (${P(seq[i - 1], 95)})`);
+  assert(P('longsword', 95) / P('longsword', 30) > 3, 'quality stretches power over 3×');
+});
+test('spirits: about 60% of Masterworks awaken, the stronger ones rarer, the Null Spirit about 1 in 100', () => {
+  const BT = require('../box/games/forge-battle'); let s = 3; const rng = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  const n = 60000, c = {}; for (let i = 0; i < n; i++) { const k = BT.rollSpirit(rng) || 'none'; c[k] = (c[k] || 0) + 1; }
+  const awake = (n - c.none) / n; assert(awake > 0.57 && awake < 0.63, 'awakens ' + awake);
+  assert(c.null / n > 0.006 && c.null / n < 0.014, 'null ' + c.null / n);
+  assert(c.fire > c.lightning && c.lightning > c.shadow && c.water > c.light, 'stronger spirits are rarer: ' + JSON.stringify(c));
+});
+test('spirits in battle: each element leaves its mark; the Null Spirit tears through the whole wave', () => {
+  const BT = require('../box/games/forge-battle'); const mk = (seed) => { let s = seed; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; };
+  const fight = (sp, power = 60, seed = 5) => { const w = { type: 'longsword', power, guard: 40, q: 96, speed: 1, ...(sp ? { spirit: sp } : {}) }, m = (id, kind) => ({ id, kind, name: id, w, pub: w });
+    return BT.simulateLane({ members: [m('a', 'you'), m('b', 'mate')], mon: X.MONSTERS.longsword, escorts: [], tier: 5, stance: { dmg: 1, taken: 1, key: 'x' }, D: { monster: 1 }, rng: mk(seed), count: 3, ref: { pow: 60, guard: 40, ramp: 1 } }); };
+  const plain = fight(null); assert(!plain.ev.some((e) => e.k === 'elem'), 'no spirit, no effects');
+  const want = { fire: (e) => e.txt === 'BURN' && e.dmg > 0, lightning: (e) => e.txt === 'ZAP', water: (e) => e.heal === 8, ice: (e) => e.txt === 'CHILLED', nature: (e) => e.all && e.heal === 4, rock: (e) => e.txt === 'STUNNED', wind: (e) => e.txt === 'TWICE!' };
+  for (const [sp, ok] of Object.entries(want)) { const L = fight(sp); assert([1, 2, 3, 4, 5, 6, 7, 8].some((sd) => fight(sp, 60, sd).ev.some((e) => e.k === 'elem' && e.el === sp && ok(e))), sp + ' effect (some are chances: a few fights)'); assert(L.ev.some((e) => (e.k === 'hit' || e.k === 'shot') && e.el === sp), sp + ' hits carry the element'); }
+  const N = fight('null', 360); assert(N.ev.some((e) => e.k === 'elem' && e.el === 'null' && (e.txt === 'VOID' || e.txt === 'UNMADE')), 'Void Rend'); assert(N.won && N.length < plain.length, 'a Null weapon ends it fast');
+});
+test('a Masterwork can awaken a spirit (power up, shown on the weapon and the ceremony record)', () => {
+  const { clock, room } = make(0, { tiers: 5 }); const p = human(room); room.start(); const g = room.game, f = g.smiths.get(p.id);
+  let got = null; for (let i = 0; i < 40 && !got; i++) { // forge perfect daggers until one awakens
+    f.cur = null; g.newOrder(p.id, f); f.cur.event = { k: 'none' };
+    for (const st of f.cur.steps) if (st !== 'assemble') play(room, clock, p, st, 100, st === 'smelt' ? { mat: 'copper' } : {});
+    const w = g.finish(p.id, f, {}); if (w.spirit) got = w;
+  }
+  assert(got, 'a spirit within 40 Masterworks'); const pub = g.pubWeapon(got);
+  assert(pub.spirit && pub.spirit.key === got.spirit && pub.spirit.name && pub.spirit.color, 'the public weapon carries the spirit');
+  const plainPow = X.Forge.make('dagger', 'copper', got.scores, got.grip, null).power; assert(got.power > plainPow, 'stronger than a plain Masterwork');
+  assert(g.masterworks.some((m) => m.w.id === got.id && m.w.spirit), 'the ceremony gets the spirit');
 });
 
 console.log(`\n${passed} JustForge tests passed.`);

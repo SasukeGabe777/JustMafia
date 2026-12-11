@@ -252,6 +252,12 @@ body.fg-mini-on { overflow: hidden; touch-action: none; }
 @keyframes fg-boss { 50% { box-shadow: 0 0 22px rgba(255, 70, 60, 0.75); } }
 .fg-perks { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .fg-perks span { font-size: 12px; padding: 2px 7px; border-radius: 10px; background: rgba(255, 201, 74, 0.2); border: 1px solid #ffc94a; color: #ffe8b0; }
+/* a spirit weapon's tag shimmers in its element's colour; the mythic Null Spirit is black with a violet pulse */
+.fg-perks .fg-spirit { border-color: var(--sp); color: #fff; font-weight: 700; background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.45) 45%, transparent 70%) 0 0 / 300% 100%, #2a1838; animation: fgShimmer 2.4s linear infinite; }
+.fg-perks .fg-spirit.mythic { background-color: #07030c; border-color: #8a4dff; color: #d8b8ff; animation: fgShimmer 1.6s linear infinite, fgVoid 1.2s ease-in-out infinite alternate; }
+@keyframes fgShimmer { from { background-position: 100% 0; } to { background-position: -200% 0; } }
+@keyframes fgVoid { from { box-shadow: 0 0 4px #8a4dff; } to { box-shadow: 0 0 16px #b47aff; } }
+@media (prefers-reduced-motion: reduce) { .fg-perks .fg-spirit { animation: none; } }
 .fg-vs { display: block; font-size: 14px; font-weight: 700; margin-top: 4px; color: #e8d8c0; } .fg-vs.good { color: #7dff8a; } .fg-vs.bad { color: #ff8a7a; }
 .fg-hud-req, .fg-hud-streak { position: absolute; left: 14px; right: 14px; top: calc(max(8px, env(safe-area-inset-top)) + 74px); padding: 5px 10px; border-radius: 12px; background: rgba(20, 12, 8, 0.78); color: #ffe8b0; font: 600 14px 'Fredoka', sans-serif; pointer-events: none; text-align: center; }
 .fg-hud-req b { color: #ffc94a; }

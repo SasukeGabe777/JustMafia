@@ -211,8 +211,13 @@
     for (const e of L.ev) {
       if (e.k === 'hit' || e.k === 'shot') { if (lastFoe) rounds.push(e.t); lastFoe = false; actions.push({ ...e, dur: act, foe: false }); if (fhp[e.on]) fhp[e.on].push([e.t + IMP, e.hp]); }
       else if (e.k === 'bite') { lastFoe = true; actions.push({ ...e, dur: foeAct, foe: true }); if (shp[e.on]) shp[e.on].push([e.t + IMP, clamp(e.hp, 0, 100)]); }
+      else if (e.k === 'elem') { // a spirit weapon's element (shown at e.t): extra damage to a monster, or heals
+        if (!e.ally && e.hp != null && fhp[e.on]) fhp[e.on].push([e.t, e.hp]);
+        if (e.hps) for (const [slot, hp] of e.hps) if (shp[slot]) shp[slot].push([e.t, clamp(hp, 0, 100)]);
+      }
     }
-    P = { IMP, act, foeAct, fhp, shp, actions, rounds, phases: L.ev.filter((e) => e.k === 'phase') };
+    for (const l of fhp.concat(shp)) l.sort((a, b) => a[0] - b[0]);
+    P = { IMP, act, foeAct, fhp, shp, actions, rounds, phases: L.ev.filter((e) => e.k === 'phase'), elems: L.ev.filter((e) => e.k === 'elem') };
     MEMO.set(L, P); return P;
   }
   const hpAt = (list, t) => { let v = 100; for (const [at, hp] of list) { if (at > t) break; v = hp; } return v; };
@@ -222,6 +227,27 @@
     rr(g, cx - w / 2, top, w, h, h / 2); g.fillStyle = '#3a1010'; g.fill();
     if (lag > hp) { rr(g, cx - w / 2, top, w * lag / 100, h, h / 2); g.fillStyle = '#fff3d6'; g.fill(); }
     if (hp > 0) { rr(g, cx - w / 2, top, Math.max(h, w * hp / 100), h, h / 2); g.fillStyle = foe ? (hp > 35 ? '#ff7a4a' : '#ff3a3a') : hp > 55 ? '#5ee06a' : hp > 25 ? '#ffd23f' : '#ff5a4a'; g.fill(); g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(cx - w / 2 + h / 2, top + 1, Math.max(0, w * hp / 100 - h), h * 0.3); }
+  }
+  // A spirit weapon's blow: a burst of its element where it lands (k 0..1 over its life).
+  function spiritBurst(g, el, x, y, s, k) {
+    const A = FA().SPIRIT_ART && FA().SPIRIT_ART[el]; if (!A) return;
+    const n = parseInt(A.a.slice(1), 16), rgb = `${n >> 16},${(n >> 8) & 255},${n & 255}`, al = 1 - k, R = s * (0.3 + 0.7 * k);
+    g.save();
+    if (el === 'null' || el === 'shadow') { g.fillStyle = `rgba(10,0,20,${0.75 * al})`; g.beginPath(); g.arc(x, y, R * 0.8, 0, 7); g.fill(); }
+    g.globalCompositeOperation = 'lighter';
+    const gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, `rgba(${rgb},${0.8 * al})`); gr.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = gr; g.fillRect(x - R, y - R, R * 2, R * 2);
+    for (let i = 0; i < 9; i++) { // shards flying out: drops, embers, pebbles, flakes, leaves…
+      const a = i * 0.7 + (el.length), d = R * (0.4 + 0.8 * k), px = x + Math.cos(a) * d, py = y + Math.sin(a) * d + (el === 'water' ? k * k * s * 0.5 : el === 'fire' ? -k * s * 0.4 : 0), r = Math.max(1.5, s * 0.045 * (1 - k * 0.5));
+      g.fillStyle = `rgba(${rgb},${al})`; g.beginPath(); if (el === 'nature') g.ellipse(px, py, r * 1.8, r * 0.8, a, 0, 7); else g.arc(px, py, r, 0, 7); g.fill();
+    }
+    g.restore();
+  }
+  // Lightning from the wielder to the monster (dark lightning for the Null Spirit).
+  function zap(g, x0, y0, x1, y1, s, dark, now) {
+    let h = (Math.floor(now * 20) * 2654435761) >>> 0; const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0; h ^= h >>> 13; return (h >>> 0) / 4294967296; };
+    g.save(); g.beginPath(); g.moveTo(x0, y0); for (let i = 1; i < 8; i++) { const k = i / 8; g.lineTo(x0 + (x1 - x0) * k + (rnd() - 0.5) * s * 0.3, y0 + (y1 - y0) * k + (rnd() - 0.5) * s * 0.3); } g.lineTo(x1, y1);
+    g.globalCompositeOperation = 'lighter'; g.strokeStyle = dark ? 'rgba(150,80,255,0.8)' : 'rgba(143,216,255,0.85)'; g.lineWidth = Math.max(2, s * 0.08); g.stroke();
+    g.globalCompositeOperation = 'source-over'; g.strokeStyle = dark ? 'rgba(0,0,0,0.95)' : 'rgba(255,255,255,0.95)'; g.lineWidth = Math.max(1, s * 0.03); g.stroke(); g.restore();
   }
   function puff(g, x, y, r, k) { g.save(); g.globalAlpha = (1 - k) * 0.8; g.fillStyle = '#e8e0d4'; for (let i = 0; i < 6; i++) { const a = i * 1.05; g.beginPath(); g.arc(x + Math.cos(a) * r * k, y + Math.sin(a) * r * 0.6 * k - r * k * 0.4, r * (0.35 + 0.3 * (1 - k)), 0, 7); g.fill(); } g.restore(); }
 
@@ -333,6 +359,7 @@
       if (t >= at && t - at < 1.0) {
         const p = e.foe ? sq[e.on] : fo[e.on]; if (!p) continue;
         const a = (t - at) / 1.0, top = e.foe ? s : p.size, px = p.x + (e.foe ? 0 : -s * 0.05), py = p.y - top * 0.75 - a * h * 0.12;
+        if (e.el && t - at < 0.45) spiritBurst(g, e.el, p.x, p.y - top * 0.45, s, (t - at) / 0.45);
         if (t - at < 0.14) { const k = 1 - (t - at) / 0.14; g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(255,250,210,${0.9 * k})`; g.beginPath(); for (let i = 0; i < 10; i++) { const r = (i % 2 ? 0.45 : 1) * s * 0.55 * (1.2 - k * 0.4), an = i * Math.PI / 5 + e.t; g.lineTo(p.x + Math.cos(an) * r, p.y - top * 0.45 + Math.sin(an) * r); } g.closePath(); g.fill(); g.restore(); }
         g.globalAlpha = a < 0.75 ? 1 : 1 - (a - 0.75) / 0.25;
         const big = e.crit ? 1.5 : 1, pop = 1 + 0.35 * Math.max(0, 1 - (t - at) / 0.15);
@@ -342,6 +369,19 @@
         g.globalAlpha = 1;
       }
       // a monster falls: a puff of dust where it stood
+    }
+    // spirit effects: burns, zaps, extra strikes, stuns and heals float up in the element's colour
+    for (const e of P.elems) {
+      const a = t - e.t; if (a < 0 || a > 1.0) continue;
+      const p = e.ally ? sq[e.on] : fo[e.on]; if (!p) continue;
+      const col = (FA().SPIRIT_ART && FA().SPIRIT_ART[e.el] ? FA().SPIRIT_ART[e.el].a : '#fff'), top = e.ally ? s : p.size;
+      if (a < 0.45 && !e.ally) spiritBurst(g, e.el, p.x, p.y - top * 0.45, s * (e.el === 'null' ? 1.3 : 0.8), a / 0.45);
+      if (e.el === 'lightning' || e.el === 'null') { const src = sq[e.by]; if (src && a < 0.3 && !e.ally) zap(g, src.x + s * 0.3, src.y - s * 0.6, p.x, p.y - top * 0.5, s, e.el === 'null', now); }
+      g.globalAlpha = a < 0.75 ? 1 : 1 - (a - 0.75) / 0.25;
+      const py = p.y - top * 0.95 - a * h * 0.1, pop = 1 + 0.3 * Math.max(0, 1 - a / 0.15);
+      if (e.heal) { const who = e.all ? sq.filter(Boolean) : [p]; for (const q of who) label(g, `+${e.heal}`, q.x, q.y - s * 1.2 - a * h * 0.08, s * 0.26 * pop, '#7dff8a', { font: "'Lilita One', sans-serif", weight: 400 }); }
+      else { if (e.dmg) label(g, String(e.dmg), p.x + s * 0.25, py, s * 0.28 * pop, col, { font: "'Lilita One', sans-serif", weight: 400 }); if (e.txt) label(g, e.txt + (e.txt === 'UNMADE' ? '!' : ''), p.x + s * 0.25, py - s * 0.3, s * (e.txt === 'UNMADE' ? 0.26 : 0.17) * pop, e.el === 'null' ? '#c9a0ff' : col, { font: "'Lilita One', sans-serif", weight: 400 }); }
+      g.globalAlpha = 1;
     }
     L.foes.forEach((f, i) => { if (f.dead != null && t >= f.dead && t < f.dead + 0.7) puff(g, fo[i].x, fo[i].y - fo[i].size * 0.3, fo[i].size * 0.6, (t - f.dead) / 0.7); });
     // a boss's second phase: a red flash and a warning across the stage

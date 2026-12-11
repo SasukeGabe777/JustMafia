@@ -192,6 +192,12 @@ const waveCount = (t, M, n) => (t === 0 ? 2 : M.boss ? 1 + Math.min(2, Math.floo
 const lossPay = (dmg) => Math.round(4 + dmg / 100);
 const forgePay = (stars) => 3 + stars * 2;
 const REF_Q = 0.7, REF_TOP = 0.7, RAMP_MID = 1.02, RAMP_END = 1.3; // a fair squad's quality, and its material at the last order (×1.6)
+// How much quality (0..1) counts. Power: a curve, so craft matters more than the weapon you were handed:
+// a botched weapon (q 0.3) has 0.4× its base, a fair one (0.7) 0.9×, a masterwork (0.95+) 1.3×+. A
+// sloppy weapon of the next order is now weaker than a great one of this order (it used to be 0.45..1.35,
+// so even a failed bigger weapon beat a perfect smaller one). Guard (from toughness) is gentler.
+const qPow = (q) => 0.2 + 1.2 * Math.pow(Math.max(0, Math.min(1, q)), 1.5);
+const qGuard = (q) => 0.45 + 0.6 * Math.max(0, Math.min(1, q));
 const SHOP_TIER = 2; // the shop (tools, gems, better ores and woods) opens with the third order (the slow build)
 // Solo Grand Tournament: a ladder of champions (power is a share of the player's own best).
 const CHAMPIONS = [
@@ -251,7 +257,7 @@ class Forge {
   // The cheapest ore and wood that match the wave's fair squad (shown on the phone's shelf).
   fairMats(t) { const m = this.refMult(t) - 0.04, pick = (M) => Object.keys(M).find((k) => M[k].mult >= m) || Object.keys(M).pop(); return { ore: pick(ORES), wood: pick(WOODS) }; }
   refFor(t) {
-    const seq = this.seqList, pw = (j) => WEAPON[seq[j]].base * this.refMult(j) * (0.45 + 0.9 * REF_Q), gd = (j) => (10 + WEAPON[seq[j]].base * 0.4) * this.refMult(j) * (0.6 + 0.4 * REF_Q);
+    const seq = this.seqList, pw = (j) => WEAPON[seq[j]].base * this.refMult(j) * qPow(REF_Q), gd = (j) => (10 + WEAPON[seq[j]].base * 0.4) * this.refMult(j) * qGuard(REF_Q);
     const melee = seq.slice(0, t + 1).map((k, j) => j).filter((j) => WEAPON[seq[j]].kind !== 'bow'), you = melee.length ? melee[melee.length - 1] : t;
     const js = [you, ...this.squadAt(t).map((c, i) => i + 1)];
     // ramp: how hard the wave is against that fair squad: a gentle start, a hard finale
@@ -450,10 +456,10 @@ class Forge {
     const wsum = keys.reduce((t, k) => t + STEP_INFO[k].w, 0) || 1;
     const q = Math.round(keys.reduce((t, k) => t + STEP_INFO[k].w * (scores[k] || 0), 0) / wsum);
     const sk = (k, d) => (scores[k] != null ? scores[k] : d);
-    const power = W.base * m.mult * (0.45 + 0.9 * q / 100) * (gem === 'ruby' ? 1.15 : 1) * (grip === 'wire' ? 1.08 : 1);
+    const power = W.base * m.mult * qPow(q / 100) * (gem === 'ruby' ? 1.15 : 1) * (grip === 'wire' ? 1.08 : 1);
     const speed = W.speed * (0.85 + 0.3 * (W.kind === 'bow' ? sk('string', q) : sk('hammer', q)) / 100) * (gem === 'emerald' ? 1.15 : 1) * (grip === 'silk' ? 1.08 : 1);
     const toughness = W.kind === 'bow' ? sk('bend', q) : (sk('smelt', q) + sk('quench', q)) / 2;
-    const guard = (10 + W.base * 0.4) * m.mult * (0.6 + 0.4 * toughness / 100) * (gem === 'sapphire' ? 1.25 : 1) * (grip === 'leather' ? 1.1 : 1);
+    const guard = (10 + W.base * 0.4) * m.mult * qGuard(toughness / 100) * (gem === 'sapphire' ? 1.25 : 1) * (grip === 'leather' ? 1.1 : 1);
     const stars = q >= 92 ? 5 : q >= 78 ? 4 : q >= 60 ? 3 : q >= 40 ? 2 : 1;
     return { q, power: round1(power), speed: Math.round(speed * 100) / 100, guard: round1(guard), stars };
   }
@@ -484,7 +490,13 @@ class Forge {
     this.room.fx('forged', { id, stars: w.stars, weapon: w.type });
     if (w.stars >= 5 && !auto) {
       f.masterworks++;
-      this.say(`🌟 ${this.room.name(id)} made a MASTERWORK: ${w.name}!`);
+      // the Masterwork awakens a random elemental spirit: stronger, with its own effect in battle
+      // (60% of Masterworks; the stronger spirits are rarer; 1 in 100 awakens the mythic Null Spirit)
+      const sp = BT.rollSpirit(this.room.rng), SP = sp && BT.SPIRITS[sp];
+      if (sp === 'null') { const X = BT.NULL_MULT; w.spirit = sp; w.power = round1(w.power * X.power); w.guard = round1(w.guard * X.guard); w.speed = Math.round(w.speed * X.speed * 100) / 100; }
+      else if (sp) { w.spirit = sp; w.power = round1(w.power * BT.SPIRIT_POWER); if (sp === 'rock') w.guard = round1(w.guard * BT.ROCK_GUARD); }
+      if (sp) f.last.spirit = sp;
+      this.say(`🌟 ${this.room.name(id)} made a MASTERWORK: ${w.name}!${SP ? ` It awakens: ${SP.icon} ${SP.name}!` : ''}`);
       this.masterworks.push({ id: ++this.seq, at: this.room.now(), smith: id, name: this.room.name(id), w: this.pubWeapon(w), for: c.title || (this.orderFor(c.tier) || {}).title || null });
       if (this.masterworks.length > 6) this.masterworks.shift();
       this.room.fx('masterwork', { id });
@@ -575,7 +587,7 @@ class Forge {
     this.room.fx(S.won ? 'won' : 'lost');
     this.setTimer(RESULTS_MS, () => this.nextTier());
   }
-  pubWeapon(w) { return w ? { id: w.id, type: w.type, kind: w.kind || (WEAPON[w.type] || {}).kind, paint: w.paint || 'natural', mat: w.mat, gem: w.gem, grip: w.grip, name: w.name, q: w.q, stars: w.stars, power: w.power, speed: w.speed, guard: w.guard, tier: w.tier, perks: w.perks || [], scores: w.scores || {}, req: w.req == null ? null : w.req, ...(w.legend ? { legend: w.legend, twin: w.twin, glow: w.glow } : {}) } : null; }
+  pubWeapon(w) { return w ? { id: w.id, type: w.type, kind: w.kind || (WEAPON[w.type] || {}).kind, paint: w.paint || 'natural', mat: w.mat, gem: w.gem, grip: w.grip, name: w.name, q: w.q, stars: w.stars, power: w.power, speed: w.speed, guard: w.guard, tier: w.tier, perks: w.perks || [], scores: w.scores || {}, req: w.req == null ? null : w.req, ...(w.legend ? { legend: w.legend, twin: w.twin, glow: w.glow } : {}), ...(w.spirit && BT.SPIRITS[w.spirit] ? { spirit: { key: w.spirit, ...BT.SPIRITS[w.spirit] } } : {}) } : null; }
 
   // ---------------- the Grand Tournament ----------------
   startTourney() {
@@ -981,7 +993,7 @@ class Career extends Forge {
     // a lone smith fights the whole wave without anyone to share the blows, so the road is tuned up for one
     const ramp = (0.9 + 0.05 * Math.min(S.i, 20)) * (1 + CREW_RAMP * (n - 1)) * (n === 1 ? SOLO_RAMP : 1);
     const C = this.career, trail = FC.PATH_RULE[C.path] || FC.PATH_RULE.safe;
-    return { pow: W.base * m * (0.45 + 0.9 * REF_Q), guard: (10 + W.base * 0.4) * m * (0.6 + 0.4 * REF_Q), ramp: ramp * trail.ramp * (1 - 0.05 * C.town.b.barracks) };
+    return { pow: W.base * m * qPow(REF_Q), guard: (10 + W.base * 0.4) * m * qGuard(REF_Q), ramp: ramp * trail.ramp * (1 - 0.05 * C.town.b.barracks) };
   }
   runSiege() {
     if (this.phase !== 'call') return;
