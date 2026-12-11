@@ -1,5 +1,11 @@
 # Mafia Town: expansion plan
 
+## December 11, 2026 - JustForge: everyone has a body; attacks move the whole body (branch claude/forge-bodies)
+
+- A player with no saved character was a big floating emoji in battles and the road. `BOX.drawChar(..., { emoji: true })` (`public/box/portrait.js`) now draws a plain body in their colour (same walk and poses as everyone) with their emoji as the head; `BOX.armLook(who, { emoji: true })` gives its arms. Other games are unchanged (opt-in).
+- `FORGE_WAR.leader` (`public/box/games/forge-war.js`): the character, arms and weapon are drawn around the feet and lean together (back on the wind-up, into the blow, back when hurt); the legs take a stance during a blow; arms hang from the real shoulders and ride the same bob as the body (they used to drift while walking); the free hand grips big weapons (longsword, greatsword, warhammer, spear), draws the bowstring, or counter-swings for balance; arms never over-stretch. `attackPose` returns `lean` and `step`.
+- Validation: headless Edge shots of every pose (with a look and emoji-only), test-box-forge, test-box-kit, e2e-box.
+
 ## December 11, 2026 - JustForge: quality matters more; Masterworks awaken spirit weapons (branch claude/forge-spirits)
 
 Problem (playtest): a badly forged weapon of a later order (and a later Career stop) beat a great one from earlier: power was base × material × (0.45 + 0.9 q), so quality only stretched power 3× while each order's base roughly doubles.

@@ -153,16 +153,41 @@
     if (src) return `<img class="bx-body${o.cls ? ' ' + esc(o.cls) : ''}"${petAttr(r, o, 'body', h)} src="${src}" alt="${esc(r.name)}" draggable="false" style="width:${Math.round(h * 0.72)}px;height:${h}px">`;
     return `<span class="bx-emo bx-emo-body${o.cls ? ' ' + esc(o.cls) : ''}" style="width:${Math.round(h * 0.72)}px;height:${h}px;font-size:${Math.round(h * 0.55)}px;line-height:${h}px">${esc((r && r.avatar) || (who && who.avatar) || '🙂')}</span>`;
   };
+  // o.emoji: a player with no saved look still gets a body (a plain one in their colour, the same
+  // walk and pose as everyone) with their emoji as the head, instead of returning false.
   root.drawChar = function (ctx, x, y, who, o = {}) {
     if (!ctx || !window.MTArt) return false;
-    const r = resolve(who); if (!r || !r.look) return false;
+    const r = resolve(who); if (!r) return false;
+    if (!r.look) {
+      if (!o.emoji) return false;
+      const look = emojiLook(who, r);
+      window.MTArt.drawCharacter(ctx, x, y, look, { t: 0, ...o, wear: [] });
+      // the head: where drawSmooth puts it (HY = -44 above the feet, plus its bob, jump and lean)
+      const t = o.t || 0, s = o.scale || 1, bob = o.walking ? Math.abs(Math.sin(t * 11)) * 2.5 : Math.sin(t * 2.2 + (o.seed || 0)) * 0.7;
+      ctx.save(); ctx.translate(x, y); ctx.scale(s, s); if (o.lean) ctx.rotate(o.lean); ctx.translate(0, -bob - (o.jump || 0)); if (o.spin) ctx.rotate(o.spin);
+      ctx.fillStyle = '#000'; ctx.font = '31px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(r.avatar || '🙂', 0, -45);
+      ctx.restore();
+      return true;
+    }
     const look = o.mood ? { ...r.look, expression: o.mood } : r.look;
     window.MTArt.drawCharacter(ctx, x, y, look, { t: 0, ...o, wear: o.wear || wearFor(r, o) });
     return true;
   };
+  // The plain body under an emoji head: the player's colour (or one picked from their id), shaved
+  // head so no hair pokes out around the emoji.
+  function emojiLook(who, r) {
+    const id = (typeof who === 'string' ? who : who && (who.id || who.name)) || r.name || 'x', p = typeof who === 'object' && who ? who : {};
+    const c = [p.color, (roster.get(p.id) || {}).color].find((v) => /^#[0-9a-f]{6}$/i.test(v || '')) || COLORS[hash(id + ':c') % COLORS.length];
+    return { body: 'male', skin: '#f3c9a0', hair: 'bald', hairColor: '#543626', color: c, outfit: 'shirt', expression: 'smile', pants: '#2d2f3a', shoes: '#33251d', hat: 'none', accessory: 'none', face: 'round' };
+  }
 
   // The arms of a character drawn with o.noArms (a game draws its own, e.g. holding a gun): MTArt.armLook of the look.
-  root.armLook = function (who) { const r = resolve(who); return r && r.look && window.MTArt && window.MTArt.armLook ? window.MTArt.armLook(r.look) : null; };
+  // o.emoji: the plain body's arms for a player with no look.
+  root.armLook = function (who, o = {}) {
+    const r = resolve(who); if (!r || !window.MTArt || !window.MTArt.armLook) return null;
+    if (r.look) return window.MTArt.armLook(r.look);
+    return o.emoji ? window.MTArt.armLook(emojiLook(who, r)) : null;
+  };
 
   // The older API, kept for the lobby roster, party board and phone header.
   function url(look, size = 96) { return hasLookObj(look) ? picture(look, [], 'face', clampSize(size, 96), {}) : ''; }

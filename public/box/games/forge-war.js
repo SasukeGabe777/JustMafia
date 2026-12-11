@@ -33,7 +33,15 @@
   const READY = { a: 0.35, wa: -0.75, lunge: 0, hop: 0 };
   const STYLE = { dagger: 'stab', spear: 'stab', shortsword: 'slash', longsword: 'slash', axe: 'chop', mace: 'chop', warhammer: 'chop', greatsword: 'chop', shortbow: 'shoot', longbow: 'shoot' };
   const VERB = { stab: 'stabs', slash: 'slashes', chop: 'smashes', shoot: 'shoots' };
+  // The whole body moves with the blow: how far the arm is wound up past its rest (lean back, weight
+  // on the back foot) or thrown through (lean in, front foot forward) gives the lean and the step.
   function attackPose(w, a) {
+    const p = armPose(w, a), wind = clamp((READY.a - p.a) / 2.6, 0, 1), thrown = clamp((p.a - READY.a) / 0.8, 0, 1);
+    p.lean = -wind * 0.16 + thrown * 0.16 + (p.lunge || 0) * 0.3;
+    p.step = clamp(wind * 0.7 + thrown + (p.lunge || 0) * 2, 0, 1);
+    return p;
+  }
+  function armPose(w, a) {
     const st = STYLE[w && w.type] || 'slash';
     if (st === 'stab') { // pull back, then thrust straight out (twice for a dagger)
       const reps = w.type === 'dagger' ? 2 : 1, k = (a * reps) % 1, hit = k < 0.6 ? ease(k / 0.6) : 1 - ease((k - 0.6) / 0.4);
@@ -51,39 +59,60 @@
   }
 
   // ---------------- a character ----------------
+  // The body moves as one: everything (body, arms, weapon) is drawn around the feet and leans with
+  // the blow; the legs take a stance; the arms hang from the shoulders and ride the body's bob; the
+  // free hand helps (both hands on a big weapon, a counter-swing for balance, drawing the bowstring).
+  const TWO_HANDED = { greatsword: 1, warhammer: 1, spear: 1, longsword: 1 };
   function leader(g, who, x, y, s, o = {}) {
     const dir = o.facing == null || o.facing >= 0 ? 1 : -1, t = o.t || 0, w = o.w, k = s / 60; // s: height in px (~60 units)
-    const pose = o.pose || READY;
+    const pose = o.pose || READY, ready = pose === READY, isBow = !!(w && FA().isBow(w));
     g.save();
-    if (o.ko) { g.translate(x, y); g.rotate(-dir * 1.35 * o.ko); g.globalAlpha = 1 - 0.35 * o.ko; x = 0; y = 0; }
-    const bob = o.walk ? Math.abs(Math.sin(t * 10)) * 1.8 * k : 0, hop = (pose.hop || 0) * s;
-    y -= bob + hop;
-    let L = null; try { L = BOX.armLook ? BOX.armLook(who) : null; } catch (e) { L = null; }
+    g.translate(x, y);
+    if (o.ko) { g.rotate(-dir * 1.35 * o.ko); g.globalAlpha = 1 - 0.35 * o.ko; }
+    else { g.fillStyle = 'rgba(0,0,0,0.22)'; g.beginPath(); g.ellipse(0, 0, 15 * k, 4.6 * k, 0, 0, 7); g.fill(); }
+    // the lean (pivoting on the feet), a hop, and the stance: feet apart for a blow, the front one forward
+    const draw = o.draw || 0, lean = (pose.lean || 0) + (o.hurt ? -0.14 : 0) + (isBow ? -draw * 0.06 : 0);
+    const step = o.walk ? 0 : clamp((pose.step || 0) + (isBow ? 0.5 + draw * 0.4 : 0), 0, 1);
+    g.translate(0, -(pose.hop || 0) * s);
+    if (lean) g.rotate(dir * lean);
+    const tt = step ? Math.asin(-dir * step) / 11 : t; // a frozen mid-stride: the legs as far apart as `step`
+    const bob = o.walk ? Math.abs(Math.sin(t * 11)) * 2.5 : step ? 0 : Math.sin(t * 2.2) * 0.7; // matches drawSmooth's bob
+    const stepBob = step ? Math.abs(Math.sin(tt * 11)) * 2.5 : 0;
+    let L = null; try { L = BOX.armLook ? BOX.armLook(who, { emoji: true }) : null; } catch (e) { L = null; }
     L = L || { sleeve: '#3a6aa8', skin: '#f3c9a0', w: 7, hand: 3, sw: 11, y: -28.5, len: 14 };
-    const sy = y + L.y * k;
-    // arms swing opposite the legs when walking (the legs step on sin(t * 11)); calm when standing
-    const swing = o.walk && !o.ko ? Math.sin(t * 11) : 0;
-    // an arm in two parts: shoulder -> elbow -> hand; the elbow bends `bend` (signed) off the straight line
+    const sy = (L.y - bob) * k; // the shoulders, riding the body's bob
+    const swing = o.walk && !o.ko ? Math.sin(t * 11) : 0; // arms swing opposite the legs when walking
+    // an arm in two parts: shoulder -> elbow -> hand; the elbow bends `bend` (signed) off the straight line.
+    // A hand out of reach is pulled back in (so an arm never stretches).
     const arm = (x0, y0, x1, y1, bend, sleeve) => {
-      const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, dx = x1 - x0, dy = y1 - y0, d = Math.hypot(dx, dy) || 1;
-      const ex = mx - (dy / d) * bend, ey = my + (dx / d) * bend;
+      let dx = x1 - x0, dy = y1 - y0, d = Math.hypot(dx, dy) || 1; const max = L.len * 1.25 * k;
+      if (d > max) { x1 = x0 + (dx / d) * max; y1 = y0 + (dy / d) * max; dx = x1 - x0; dy = y1 - y0; d = max; }
+      const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, ex = mx - (dy / d) * bend, ey = my + (dx / d) * bend;
       g.lineCap = 'round'; g.lineJoin = 'round';
       g.beginPath(); g.moveTo(x0, y0); g.lineTo(ex, ey); g.lineTo(x1, y1); g.strokeStyle = INK; g.lineWidth = (L.w + 1.6) * k; g.stroke(); g.strokeStyle = sleeve; g.lineWidth = L.w * k; g.stroke();
       g.beginPath(); g.arc(x1, y1, L.hand * 1.1 * k, 0, 7); g.fillStyle = L.skin; g.fill(); ink(g, 1.2 * k);
     };
-    // the back arm hangs behind the body and swings with the stride
-    { const bx = x - dir * L.sw * 0.3 * k, ba = Math.PI / 2 - dir * (0.12 + swing * 0.45), r = L.len * 0.95 * k;
-      arm(bx, sy + 1.5 * k, bx + Math.cos(ba) * r, sy + 1.5 * k + Math.sin(ba) * r, -dir * 2.2 * k, shade(L.sleeve, 0.72)); }
+    // the weapon hand first (the back arm may reach for it)
+    const fx = dir * L.sw * 0.85 * k, bx = -dir * L.sw * 0.85 * k; // the front and back shoulders
+    const sway = ready ? -swing * 0.16 : 0, aa = (isBow ? 0.02 - draw * 0.05 : pose.a) + sway;
+    const ang = dir > 0 ? aa : Math.PI - aa, reach = L.len * (ready ? 0.95 : 1.12) * k, hx = fx + Math.cos(ang) * reach, hy = sy + Math.sin(ang) * reach;
+    const held = ready ? { ...pose, wa: pose.wa + sway * 0.6 } : pose;
+    // the free hand: on the handle of a big weapon, on the string of a bow, else swinging for balance
+    let ox, oy, across = false; // across: the free arm reaches across the chest (drawn over the body)
+    const wa = dir > 0 ? held.wa : Math.PI - held.wa;
+    if (isBow) { ox = hx - dir * s * (SIZE[w.type] || 0.9) * (0.1 + 0.3 * draw); oy = hy; across = true; }
+    else if (w && TWO_HANDED[w.type] && !o.ko) { ox = hx - Math.cos(wa) * 5.5 * k; oy = hy - Math.sin(wa) * 5.5 * k; across = true; }
+    else {
+      const f = ready ? 0 : clamp((pose.a - READY.a) / 1.2, -1, 1), ba = Math.PI / 2 + dir * (f * 0.9 + 0.2 + swing * 0.45), r = L.len * 0.95 * k;
+      ox = bx + Math.cos(ba) * r; oy = sy + 1.5 * k + Math.sin(ba) * r;
+    }
+    if (!across) arm(bx, sy + 1.5 * k, ox, oy, -dir * 2.2 * k, shade(L.sleeve, 0.85)); // the free arm, beside the body
     let ok = false;
-    try { ok = !!(BOX.drawChar && BOX.drawChar(g, x, y, who, { scale: k, t, walking: !!o.walk, stride: o.stride, facing: dir * 0.9, noArms: true, mood: o.mood || (o.hurt ? 'surprised' : pose !== READY ? 'angry' : undefined) })); } catch (e) { ok = false; }
-    if (!ok) { g.font = `${Math.round(s * 0.7)}px serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText((who && who.avatar) || '🧑', x, y - s * 0.1); }
-    // the weapon arm, holding the weapon you made: it rides the stride a little, and bends at the elbow
-    const sx = x + dir * L.sw * 0.35 * k;
-    const isBow = w && FA().isBow(w), sway = pose === READY ? -swing * 0.16 : 0, aa = (isBow ? 0.05 : pose.a) + sway;
-    const ang = dir > 0 ? aa : Math.PI - aa, reach = L.len * (pose === READY ? 0.92 : 1.05) * k, hx = sx + Math.cos(ang) * reach, hy = sy + Math.sin(ang) * reach;
-    const held = pose === READY ? { ...pose, wa: pose.wa + sway * 0.6 } : pose;
+    try { ok = !!(BOX.drawChar && BOX.drawChar(g, 0, 0, who, { scale: k, t: step ? tt : t, walking: !!o.walk || !!step, jump: -stepBob, stride: o.stride, facing: dir * 0.9, noArms: true, noShadow: true, emoji: true, mood: o.mood || (o.hurt ? 'surprised' : !ready ? 'angry' : undefined) })); } catch (e) { ok = false; }
+    if (!ok) { g.font = `${Math.round(s * 0.5)}px serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText((who && who.avatar) || '🧑', 0, -45 * k); }
+    if (across) arm(bx, sy + 1.5 * k, ox, oy, dir * 2.4 * k, shade(L.sleeve, 0.85));
     if (w) drawHeld(g, w, hx, hy, s, dir, held, o);
-    arm(sx, sy, hx, hy, dir * (pose === READY ? 2.6 : 1.2) * k, L.sleeve);
+    arm(fx, sy, hx, hy, dir * (ready ? 2.6 : 1.4) * k, L.sleeve);
     g.restore();
   }
   // a darker sleeve for the far arm
