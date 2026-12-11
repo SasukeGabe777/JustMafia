@@ -500,9 +500,6 @@
     txt('Let the realm remember this name!', W / 2, H * 0.95, H * 0.035, '#ffe8b0', (T0 - 6.8) / 0.6);
     g.globalAlpha = 1;
   }
-  // (temporary) the spirit test page plays the ceremony on any canvas: FORGE_CEREMONY.play(m), .draw(cv)
-  window.FORGE_CEREMONY = { play(m) { TV.mwq = [m]; TV.mw = null; }, draw: ceremony };
-
   // ======================= the phone =======================
   const PH = { tab: 'forge', ore: null, grip: 'leather', gem: '', v: null, ctx: null, el: null, busy: false, sig: '', toolFor: { smelt: 'bellows', pour: 'ladle', hammer: 'hammer', quench: 'tongs', grind: 'whetstone' } };
   const toast = (m) => PH.ctx && PH.ctx.toast && PH.ctx.toast(m);
