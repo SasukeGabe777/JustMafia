@@ -59,20 +59,22 @@
 /* ---------- Phone: first-join tour of the header ---------- */
 .ph-tour { position: fixed; inset: 0; z-index: 9500; animation: prFade 0.3s ease-out both; }
 .ph-tour.out { animation: prFadeOut 0.3s ease-in forwards; }
-.pt-ring { position: fixed; border-radius: 14px; box-shadow: 0 0 0 4px #ffd23f, 0 0 0 9999px rgba(8, 4, 24, 0.72); transition: all 0.35s cubic-bezier(.3, 1.2, .4, 1); pointer-events: none; }
-.pt-ring[hidden] { display: block; left: 50% !important; top: 40% !important; width: 0 !important; height: 0 !important; box-shadow: 0 0 0 9999px rgba(8, 4, 24, 0.72); }
-.pt-card { position: fixed; left: 50%; transform: translateX(-50%); width: min(360px, calc(100% - 28px)); padding: 16px 16px 12px; border-radius: 20px; background: #fff8e1; color: #2a1650; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5); text-align: left; transition: top 0.35s ease; }
-.pt-card.mid { top: 34% !important; text-align: center; }
-.pt-card.pop { animation: ptPop 0.4s cubic-bezier(.2, 1.5, .4, 1) both; }
-.pt-i { font-size: 34px; display: block; line-height: 1.1; }
-.pt-h { display: block; font-size: 21px; margin: 4px 0 2px; }
-.pt-p { margin: 0 0 10px; font-size: 16px; line-height: 1.35; }
-.pt-foot { display: flex; align-items: center; gap: 8px; }
-.pt-dots { flex: 1; display: flex; gap: 5px; }
-.pt-dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(42, 22, 80, 0.25); }
-.pt-dots i.on { background: #ff4f9a; transform: scale(1.3); }
-.pt-skip, .pt-next { font: inherit; font-weight: 700; border: 0; border-radius: 12px; padding: 9px 14px; min-height: 44px; cursor: pointer; }
-.pt-skip { background: none; color: #6b5a92; text-decoration: underline; }
-.pt-next { background: #2a1650; color: #fff; }
+/* (every rule is scoped to .ph-tour: JustPitch uses .pt-card / .pt-next too, and its later stylesheet
+   used to repaint the tour card dark blue with invisible dark text) */
+.ph-tour .pt-ring { position: fixed; border-radius: 14px; box-shadow: 0 0 0 4px #ffd23f, 0 0 0 9999px rgba(8, 4, 24, 0.72); transition: all 0.35s cubic-bezier(.3, 1.2, .4, 1); pointer-events: none; }
+.ph-tour .pt-ring[hidden] { display: block; left: 50% !important; top: 40% !important; width: 0 !important; height: 0 !important; box-shadow: 0 0 0 9999px rgba(8, 4, 24, 0.72); }
+.ph-tour .pt-card { position: fixed; left: 50%; transform: translateX(-50%); width: min(360px, calc(100% - 28px)); box-sizing: border-box; padding: 16px 16px 12px; border: 0; border-radius: 20px; background: #fff8e1; color: #2a1650; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5); text-align: left; transition: top 0.35s ease; }
+.ph-tour .pt-card.mid { top: 34% !important; text-align: center; }
+.ph-tour .pt-card.pop { animation: ptPop 0.4s cubic-bezier(.2, 1.5, .4, 1) both; }
+.ph-tour .pt-i { font-size: 34px; display: block; line-height: 1.1; }
+.ph-tour .pt-h { display: block; font-size: 21px; margin: 4px 0 2px; color: #2a1650; }
+.ph-tour .pt-p { margin: 0 0 10px; font-size: 16px; line-height: 1.35; color: #2a1650; }
+.ph-tour .pt-foot { display: flex; align-items: center; gap: 8px; }
+.ph-tour .pt-dots { flex: 1; display: flex; gap: 5px; }
+.ph-tour .pt-dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(42, 22, 80, 0.25); }
+.ph-tour .pt-dots i.on { background: #ff4f9a; transform: scale(1.3); }
+.ph-tour .pt-skip, .ph-tour .pt-next { width: auto; font: inherit; font-weight: 700; border: 0; border-radius: 12px; padding: 9px 14px; min-height: 44px; box-shadow: none; cursor: pointer; }
+.ph-tour .pt-skip { background: none; color: #6b5a92; text-decoration: underline; }
+.ph-tour .pt-next { background: #2a1650; color: #fff; }
 @keyframes ptPop { from { opacity: 0; transform: translateX(-50%) scale(0.85); } }
 @media (prefers-reduced-motion: reduce) { .pr-cast > span, .pr-burst, .pr-b-tag, .pr-ph-over .pr-ph-icon { animation: none; } }
